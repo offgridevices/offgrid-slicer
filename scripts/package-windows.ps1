@@ -17,7 +17,7 @@
 # it in %LOCALAPPDATA%\Programs: offgrid-slicer.exe, offgrid-slicer.ico,
 # fonts\ (Archivo and its licence), version.txt, uninstall.ps1 (what
 # Settings > Apps > Installed apps runs) and install.ps1: the release
-# installer the app runs to update itself, scripts\install-release.ps1 (or
+# installer the app runs to update itself, site\install.ps1 (or
 # the file OFFGRID_SLICER_INSTALLER names) with the releases address
 # OFFGRID_SLICER_RELEASES_URL written in, when that is set.
 #
@@ -64,7 +64,7 @@ foreach ($f in @('Archivo[wdth,wght].ttf', 'OFL-Archivo.txt')) {
 Set-Content -LiteralPath (Join-Path $app 'version.txt') -Value $name -Encoding ASCII
 Copy-Item -LiteralPath (Join-Path $root 'scripts\uninstall-windows.ps1') -Destination (Join-Path $app 'uninstall.ps1')
 $installer = $env:OFFGRID_SLICER_INSTALLER
-if (-not $installer) { $installer = Join-Path $root 'scripts\install-release.ps1' }
+if (-not $installer) { $installer = Join-Path $root 'site\install.ps1' }
 $text = [System.IO.File]::ReadAllText($installer)
 $releasesUrl = $env:OFFGRID_SLICER_RELEASES_URL
 if ($releasesUrl) {

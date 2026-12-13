@@ -51,6 +51,7 @@ builds without editing anything.
 
 | File | What it is |
 |---|---|
+| `site/install.ps1` | The same for Windows (PowerShell 5.1, all in `Install-OffGridSlicer`, called on the last line). See [windows.md](windows.md). |
 | `site/install.sh` | The installer people run. POSIX sh, all in `main()` (a cut-short download runs nothing). `--help` lists the options: `--yes`, `--prefix`, `--version`, `--no-open`, `--wait-for`, `--base-url`. |
 | `scripts/release-macos.sh` | `make release`. Universal when Rust's `x86_64-apple-darwin` library is installed, Apple silicon only otherwise. Has the marked spot for Apple signing later. Uploads nothing. |
 | `scripts/package-macos.sh` | Zips an app and writes its fingerprint and `latest.json`, laid out as GitHub Releases serves them. |
@@ -143,8 +144,10 @@ release. It links to four fixed addresses and describes the installer in
 its own words, so these must stay as they are:
 
 - `releases/latest/download/install.sh` (the page's redirect target)
+- `releases/latest/download/install.ps1` (the same for Windows)
 - `releases/latest/download/OffGrid-Slicer-macos-universal.zip` (the download button)
 - `blob/main/site/install.sh` ("Read the script first")
+- `blob/main/site/install.ps1` (the same for Windows)
 - `releases` ("All versions")
 
 And it states that the installer:
@@ -170,8 +173,9 @@ in there too once it is chosen.
   ($99/year) plus notarization later changes only `make release`.
 - **Windows.** The website says "coming soon". The app builds and runs on
   Windows and is tested there by CI (`.github/workflows/windows.yml`), with
-  a zip and a one-line installer ready (`scripts/install-release.ps1`, the
-  proposal for `site/install.ps1`); publishing them waits for a decision.
+  a zip and the one-line installer (`site/install.ps1`, which each release
+  carries) ready; adding the Windows zip to the releases waits for a
+  decision.
   See [windows.md](windows.md).
 - **Before the repository goes public:** a licence for the app, and a
   licence check of the libraries it uses.
