@@ -1,6 +1,7 @@
-# Check the Windows installer (scripts\install-release.ps1) against the zip
+# Check the Windows installer (site\install.ps1) against the zip
 # scripts\package-windows.ps1 packed, served from a pretend web site on this
-# PC: a first install, an update over it, a download with a wrong
+# PC: a first install, an update over it, the one line people paste
+# (irm ... | iex, with its settings), a download with a wrong
 # fingerprint (refused, the installed app left alone), and removal with
 # the app's own uninstall.ps1. Installs into a scratch folder, but adds and
 # then removes a Start menu entry and an Installed apps entry for this user:
@@ -25,11 +26,13 @@ New-Item -ItemType Directory -Force -Path (Join-Path $site "download\v$name"), (
 Copy-Item -Path (Join-Path $packed '*') -Destination (Join-Path $site "download\v$name")
 $list = Join-Path $site 'latest\download\latest.json'
 Copy-Item -LiteralPath (Join-Path $packed 'latest-windows.json') -Destination $list
+# Where GitHub serves it, and where offgridevices.com/slicer/install.ps1 sends people.
+Copy-Item -LiteralPath (Join-Path $root 'site\install.ps1') -Destination (Join-Path $site 'latest\download\install.ps1')
 
 $port = 8000 + (Get-Random -Maximum 900)
 $server = Start-Process -FilePath 'python' -ArgumentList @('-m', 'http.server', "$port", '--bind', '127.0.0.1', '--directory', $site) -PassThru -WindowStyle Hidden
 $base = "http://127.0.0.1:$port"
-$installer = Join-Path $root 'scripts\install-release.ps1'
+$installer = Join-Path $root 'site\install.ps1'
 $dest = Join-Path $apps 'OffGrid Slicer'
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OffGridSlicer'
 
@@ -64,6 +67,23 @@ try {
     Check ((Install 'update over it') -eq 0) 'installing again replaces it'
     Check (-not (Test-Path -LiteralPath (Join-Path $dest 'old-marker'))) 'the old copy was replaced'
     Check (-not (Test-Path -LiteralPath "$dest.old")) 'no old copy is left beside it'
+
+    # The one line people paste: the script read from the site and run with
+    # iex, so it takes its options from OFFGRID_SLICER_* settings. Piped to
+    # iex it never ends the window, so the exit code is passed on by hand.
+    Write-Host '---- the one line (irm | iex)'
+    Set-Content -LiteralPath (Join-Path $dest 'old-marker') -Value 'old'
+    $env:OFFGRID_SLICER_YES = '1'; $env:OFFGRID_SLICER_NO_OPEN = '1'
+    $env:OFFGRID_SLICER_BASE_URL = $base; $env:OFFGRID_SLICER_PREFIX = $apps
+    try {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm $base/latest/download/install.ps1 | iex; exit `$LASTEXITCODE" | Out-Host
+        $code = $LASTEXITCODE
+    } finally {
+        foreach ($v in 'YES', 'NO_OPEN', 'BASE_URL', 'PREFIX') { Remove-Item -LiteralPath "Env:OFFGRID_SLICER_$v" -ErrorAction SilentlyContinue }
+    }
+    Check ($code -eq 0) 'the one line (irm | iex) installs it'
+    Check (-not (Test-Path -LiteralPath (Join-Path $dest 'old-marker'))) 'the one line replaced the old copy'
+    Check ((Get-Content -LiteralPath (Join-Path $dest 'version.txt') -TotalCount 1).Trim() -eq $name) "the one line left version $name"
 
     # A wrong fingerprint: refused, and the installed app stays as it was.
     $good = Get-Content -Raw -LiteralPath $list

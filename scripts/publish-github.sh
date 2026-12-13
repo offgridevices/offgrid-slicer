@@ -7,7 +7,9 @@
 #   DRY_RUN=1 GITHUB_REPOSITORY=owner/repo sh scripts/publish-github.sh
 #
 # The release is tagged v<name> (v0.1.0-57) and holds the zip, its
-# fingerprint, manifest.json, latest.json and install.sh. It is made as a
+# fingerprint, manifest.json, latest.json, install.sh and install.ps1 (the
+# Windows one; until a release has a Windows zip it says Windows isn't
+# available yet). It is made as a
 # draft with every file, and only then published and marked "latest", so
 # releases/latest never points at a release still missing a file.
 # Needs gh (GitHub's own command; already on GitHub's build machines).
@@ -33,8 +35,11 @@ releases="https://github.com/$repo/releases"
 sed "s#^RELEASES=\".*\"\$#RELEASES=\"$releases\"#" site/install.sh > "$out/install.sh"
 grep -qx "RELEASES=\"$releases\"" "$out/install.sh" || { echo "Could not write the releases address into install.sh" >&2; exit 1; }
 sh -n "$out/install.sh"
+# The same for Windows: its line is   $releases = '<address>'
+sed "s#^\\( *\\\$releases = \\)'[^']*'\$#\\1'$releases'#" site/install.ps1 > "$out/install.ps1"
+grep -qx " *\\\$releases = '$releases'" "$out/install.ps1" || { echo "Could not write the releases address into install.ps1" >&2; exit 1; }
 
-set -- "$dir"/*.zip "$dir"/*.zip.sha256 "$dir/manifest.json" "$dir/latest.json" "$out/install.sh"
+set -- "$dir"/*.zip "$dir"/*.zip.sha256 "$dir/manifest.json" "$dir/latest.json" "$out/install.sh" "$out/install.ps1"
 commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
 notes="OffGrid Slicer $version, built from $commit on main.
 

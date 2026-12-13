@@ -59,12 +59,23 @@ Apps › Installed apps runs).
 powershell -ExecutionPolicy Bypass -c "irm https://offgridevices.com/slicer/install.ps1 | iex"
 ```
 
-`scripts/install-release.ps1` is the Windows twin of `site/install.sh`. It
-checks the PC, reads the newest release's `latest.json`, downloads the zip
-and refuses it unless its size and SHA-256 match, installs it for this user
-(no administrator needed), adds the Start menu and Installed apps entries,
-and opens the app. If anything fails, the old copy is put back. Publishing
-it on the website and adding Windows to the releases waits for a decision.
+`site/install.ps1` is the Windows twin of `site/install.sh`. It checks the
+PC, reads the newest release's `latest.json`, downloads the zip and refuses
+it unless its size and SHA-256 match, installs it for this user (no
+administrator needed), adds the Start menu and Installed apps entries, and
+opens the app. If anything fails, the old copy is put back.
+
+Each release carries it as `install.ps1` (with the release's own address
+written in by `publish-github.sh`), where
+offgridevices.com/slicer/install.ps1 sends people, as it does for
+`install.sh`. Until a release has a Windows zip, it says that version
+isn't available for Windows yet. Adding the Windows zip to the releases
+waits for a decision.
+
+It stays plain ASCII with no byte-order mark: `irm` reads a GitHub download
+without knowing its encoding. `make test-installer` on a Mac checks that.
+The Windows workflow runs it on Windows, both as a file and as the pasted
+one line (`irm … | iex`, options as `OFFGRID_SLICER_*` settings).
 
 ## What is the same as on a Mac
 
