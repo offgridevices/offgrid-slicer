@@ -4,11 +4,19 @@ use std::sync::atomic::AtomicBool;
 use rs_mesh::{Vec3, cuboid};
 use rs_orient::rotation::{down_for_rotation, from_euler_deg};
 use rs_orient::{
-    Heuristic, OrientError, OrientOptions, Orienter, Preset, TrialOptions, auto_orient,
+    Heuristic, Method, OrientError, OrientOptions, Orienter, Preset, TrialOptions, auto_orient,
 };
 
 fn run(mesh: &rs_mesh::Mesh, opts: &OrientOptions) -> rs_orient::OrientResult {
     auto_orient(mesh, opts, &|_| {}, &AtomicBool::new(false)).unwrap()
+}
+
+/// The searched choice, with trial supports.
+fn searched() -> OrientOptions {
+    OrientOptions {
+        method: Method::Search,
+        ..OrientOptions::default()
+    }
 }
 
 #[test]
@@ -20,7 +28,7 @@ fn fastest_lays_a_tall_bar_down() {
             goal: Preset::Fastest,
             ..TrialOptions::default()
         }),
-        ..OrientOptions::default()
+        ..searched()
     };
     let r = run(&bar, &opts);
     assert!(r.best.metrics.height_mm < 20.0, "{:?}", r.best.metrics);
@@ -51,7 +59,7 @@ fn plate_printing_avoids_the_overhanging_cap() {
             goal: Preset::MinimiseSupports,
             ..TrialOptions::default()
         }),
-        ..OrientOptions::default()
+        ..searched()
     };
     let r = run(&m, &opts);
     assert!(
@@ -107,7 +115,7 @@ fn trial_supports_stand_a_tower_on_its_base_on_the_plate() {
     m.append(&cuboid(Vec3::ZERO, Vec3::new(20.0, 20.0, 2.0)));
     let on_plate = OrientOptions {
         lift_mm: 0.0,
-        ..OrientOptions::default()
+        ..searched()
     };
     let r = run(&m, &on_plate);
     let t = r.best.trial.expect("trial supports");
@@ -144,7 +152,7 @@ fn trial_supports_avoid_suction_cups() {
         Vec3::new(0.0, 28.0, 0.0),
         Vec3::new(30.0, 30.0, 15.0),
     ));
-    let r = run(&cup, &OrientOptions::default());
+    let r = run(&cup, &searched());
     let t = r.best.trial.expect("trial supports");
     assert_eq!(t.cups, 0, "{t:?}");
 }
@@ -157,7 +165,7 @@ fn trial_supports_avoid_suction_cups() {
 fn turns_only_when_measurably_better() {
     use rs_orient::MEASURABLY_LESS as LESS;
     for (name, mesh) in rs_supports::samples::all() {
-        let r = run(&mesh, &OrientOptions::default());
+        let r = run(&mesh, &searched());
         // The way up chosen today, pinned so a faster search must pick
         // the same.
         let pinned = match name {
@@ -189,4 +197,68 @@ fn turns_only_when_measurably_better() {
             );
         }
     }
+}
+
+/// The standard rule tilts a box on supports by the overhang angle: then no
+/// face lies flat on the bottom and the faces turned down are exactly at
+/// the angle, so nothing needs support. Standing flat, its whole bottom
+/// would. On the plate the bottom needs nothing and it stays flat.
+#[test]
+fn standard_tilts_a_box_by_the_overhang_angle() {
+    let block = cuboid(Vec3::ZERO, Vec3::new(20.0, 30.0, 10.0));
+    let r = run(&block, &OrientOptions::default());
+    let up = -r.best.down;
+    let tilt = up.z.abs().clamp(0.0, 1.0).acos().to_degrees();
+    assert!(
+        (tilt - 45.0).abs() < 0.5,
+        "up {up:?}, {tilt:.1}° from upright"
+    );
+    assert!(
+        r.best.score.abs() < 1e-9,
+        "{} mm² needs support",
+        r.best.score
+    );
+    assert!(
+        (r.original.score - 600.0).abs() < 1e-6,
+        "{}",
+        r.original.score
+    );
+    assert_eq!(r.trials, 0);
+    let flat = run(
+        &block,
+        &OrientOptions {
+            lift_mm: 0.0,
+            ..OrientOptions::default()
+        },
+    );
+    assert!(
+        (-flat.best.down).z.abs() > 1.0 - 1e-9,
+        "{:?}",
+        flat.best.down
+    );
+    assert!(flat.best.score.abs() < 1e-9);
+}
+
+/// A 150 mm figure of about half a million triangles (a 24 MB STL) is
+/// oriented in well under 20 s. Slow in a debug build: run it with
+/// `cargo test --release -p rs-orient -- --ignored`.
+#[test]
+#[ignore = "timing guard: run in release"]
+fn standard_orients_a_big_mesh_quickly() {
+    let mut figure = rs_mesh::shapes::sphere(40.0, 708);
+    figure.transform(&rs_mesh::Mat4::scale(Vec3::new(0.6, 0.8, 1.9)));
+    figure.append(&cuboid(
+        Vec3::new(-30.0, -30.0, -4.0),
+        Vec3::new(30.0, 30.0, 0.5),
+    ));
+    assert!(
+        figure.triangles.len() > 480_000,
+        "{}",
+        figure.triangles.len()
+    );
+    let t = std::time::Instant::now();
+    let r = run(&figure, &OrientOptions::default());
+    let s = t.elapsed().as_secs_f64();
+    assert!(s < 20.0, "{s:.1} s");
+    assert!(r.best.metrics.height_mm > 0.0);
 }

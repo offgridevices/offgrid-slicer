@@ -253,11 +253,24 @@ fn p_on_an_empty_plate_or_while_busy_says_why() {
     );
     h.step(Vec::new());
     assert!(h.app.problems.items().is_empty(), "shown as an error");
-    // Busy with an auto-orient.
+    // Busy with an auto-orient (one that takes a while: the real one can
+    // finish before the key arrives).
     let id = h.add_tee();
     let ctx = h.app.ctx.clone();
-    crate::panels::start_orient(&mut h.app, &ctx, id);
-    assert!(h.app.work_job.is_some());
+    let rot = h.app.placements[&id].rot;
+    h.app.work_job = Some(crate::jobs::Job::spawn(
+        "Finding the best orientation",
+        &ctx,
+        move |_| {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            crate::panels::WorkResult::Oriented {
+                id,
+                rot,
+                lift_mm: 5.0,
+                summary: String::new(),
+            }
+        },
+    ));
     h.app.clear_selection();
     h.agent_ok("press_key", json!({"keys": "p"}));
     assert!(h.app.magic.is_none());

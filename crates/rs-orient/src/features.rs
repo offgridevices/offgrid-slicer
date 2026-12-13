@@ -137,10 +137,11 @@ impl MeasureParams {
 pub const OVERHANG_RAMP_DEG: f64 = 10.0;
 
 #[derive(Debug, Clone, Copy)]
-struct Face {
-    v: [u32; 3],
-    normal: Vec3,
-    area: f64,
+pub(crate) struct Face {
+    pub v: [u32; 3],
+    /// Unit normal.
+    pub normal: Vec3,
+    pub area: f64,
 }
 
 /// A mesh prepared for measuring many orientations.
@@ -214,6 +215,16 @@ impl Prepared {
                 diameter_mm: (2.0 * radius).max(1e-9),
             },
         })
+    }
+
+    /// Vertex positions, model frame.
+    pub fn positions(&self) -> &[Vec3] {
+        &self.pos
+    }
+
+    /// The triangles with a positive, finite area.
+    pub fn faces(&self) -> &[Face] {
+        &self.faces
     }
 
     /// Unit normals of the largest flat regions, largest first (normals

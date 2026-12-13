@@ -1,8 +1,10 @@
-//! Auto-orient a model with every preset and print timings and scores.
+//! Auto-orient a model with the standard rule and every searched preset, and
+//! print timings and scores.
 //!
 //! `cargo run --release -p rs-orient --example orient -- MODEL.stl [x y z]`
 //!
 //! The optional Euler degrees (`R = Rz · Ry · Rx`) are scored for comparison.
+//! `ORIENT_STANDARD_ONLY=1` skips the searched presets.
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -10,7 +12,7 @@ use std::time::Instant;
 
 use rs_orient::rotation::from_euler_deg;
 use rs_orient::{
-    Evaluation, FEATURE_NAMES, Heuristic, OrientOptions, Orienter, Preset, auto_orient,
+    Evaluation, FEATURE_NAMES, Heuristic, Method, OrientOptions, Orienter, Preset, auto_orient,
 };
 
 fn show(label: &str, e: &Evaluation) {
@@ -54,18 +56,33 @@ fn main() {
     if std::env::var_os("ORIENT_PROFILE").is_some() {
         profile(&obj.mesh);
     }
-    for preset in Preset::ALL {
-        let opts = OrientOptions {
-            model: Arc::new(Heuristic::preset(preset)),
-            ..OrientOptions::default()
-        };
+    let standard_only = std::env::var_os("ORIENT_STANDARD_ONLY").is_some();
+    let runs = std::iter::once(("Standard", OrientOptions::default())).chain(
+        Preset::ALL
+            .into_iter()
+            .filter(|_| !standard_only)
+            .map(|preset| {
+                (
+                    preset.label(),
+                    OrientOptions {
+                        method: Method::Search,
+                        model: Arc::new(Heuristic::preset(preset)),
+                        ..OrientOptions::default()
+                    },
+                )
+            }),
+    );
+    for (label, opts) in runs {
         let t = Instant::now();
         let r = auto_orient(&obj.mesh, &opts, &|_| {}, &cancel).expect("orient");
         let ms = t.elapsed().as_secs_f64() * 1e3;
+        let up = -r.best.down;
         println!(
-            "{}: {ms:.0} ms, {} candidates, Euler [{:.2}, {:.2}, {:.2}]",
-            preset.label(),
+            "{label}: {ms:.0} ms, {} candidates, up [{:.4}, {:.4}, {:.4}], Euler [{:.2}, {:.2}, {:.2}]",
             r.candidates_evaluated,
+            up.x,
+            up.y,
+            up.z,
             r.euler_deg[0],
             r.euler_deg[1],
             r.euler_deg[2]

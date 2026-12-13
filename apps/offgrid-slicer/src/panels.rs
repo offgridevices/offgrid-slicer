@@ -423,6 +423,13 @@ pub(crate) fn start_orient(app: &mut App, ctx: &egui::Context, id: u64) {
         Some((_, m)) => m.clone(),
         None => Arc::new(rs_orient::Heuristic::preset(app.orient.preset)),
     };
+    // Balanced is the standard rule (the way up leaving the least area
+    // needing support); the other goals and a loaded model search.
+    let method = if app.orient.model.is_none() && app.orient.preset == rs_orient::Preset::Balanced {
+        rs_orient::Method::Standard
+    } else {
+        rs_orient::Method::Search
+    };
     let trial = rs_orient::TrialOptions {
         supports: crate::supports::auto_options(app),
         goal: app.orient.preset,
@@ -438,6 +445,7 @@ pub(crate) fn start_orient(app: &mut App, ctx: &egui::Context, id: u64) {
         ctx,
         move |ctl| {
             let opts = rs_orient::OrientOptions {
+                method,
                 model,
                 lift_mm,
                 trial: Some(trial),
@@ -506,16 +514,26 @@ fn orient_summary(r: &rs_orient::OrientResult) -> String {
             }
             s
         }
-        None => crate::i18n::trf(
-            "Oriented ({}): overhangs {} to {} mm², {} mm tall, {} orientations compared",
-            &[
-                &r.model,
-                &format!("{:.0}", r.original.metrics.overhang_area_mm2),
-                &format!("{:.0}", r.best.metrics.overhang_area_mm2),
-                &format!("{:.1}", height),
-                &r.candidates_evaluated,
-            ],
-        ),
+        None => {
+            // The standard rule's scores are the area needing supports.
+            let (was, now) = match r.method {
+                rs_orient::Method::Standard => (r.original.score, r.best.score),
+                rs_orient::Method::Search => (
+                    r.original.metrics.overhang_area_mm2,
+                    r.best.metrics.overhang_area_mm2,
+                ),
+            };
+            crate::i18n::trf(
+                "Oriented ({}): overhangs {} to {} mm², {} mm tall, {} orientations compared",
+                &[
+                    &r.model,
+                    &format!("{:.0}", was),
+                    &format!("{:.0}", now),
+                    &format!("{:.1}", height),
+                    &r.candidates_evaluated,
+                ],
+            )
+        }
     }
 }
 

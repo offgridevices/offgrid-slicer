@@ -291,6 +291,10 @@ fn cancelling_a_slice_stops_it_and_p_slices_again() {
     slice_then_cancel(&mut h);
     assert!(h.app.sliced.is_none());
     assert!(message(&h).contains("cancelled"), "{}", message(&h));
+    // The heavy effects only slowed the first slice enough to cancel it. P
+    // tilts the slab (a smaller area to peel each layer), which makes it
+    // many times taller: with them that slice takes minutes.
+    h.app.settings.prefs.effects = Default::default();
     h.key(eframe::egui::Modifiers::NONE, eframe::egui::Key::P);
     // Until nothing is left running: P's steps, then the slice it goes on
     // to. However slow the machine, the slice is there when that ends; if

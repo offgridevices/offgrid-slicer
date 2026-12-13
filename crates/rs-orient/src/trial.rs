@@ -129,11 +129,7 @@ pub(crate) fn run_trial(
         .abs();
     // A model too large for the detector's grid keeps the search's
     // estimate of the cup area.
-    let (cups, cup_area_mm2) =
-        match rs_hollow::detect_suction_cups(&[&placed], &[], &SuctionSettings::default()) {
-            Ok(c) => (c.len(), c.iter().fold(0.0, |a, c| a + c.max_area_mm2)),
-            Err(_) => (0, metrics.suction_cup_area_mm2),
-        };
+    let (cups, cup_area_mm2) = suction_cups(&placed).unwrap_or((0, metrics.suction_cup_area_mm2));
     let mut t = Trial {
         supports: r.supports.len(),
         on_model: r.supports.iter().filter(|s| s.stands_on_model()).count(),
@@ -154,6 +150,15 @@ pub(crate) fn run_trial(
     };
     t.cost = trial_cost(opts.goal, metrics, &t);
     Some(t)
+}
+
+/// Suction cups of `placed` (on the plate, Z up) by the slicer's own
+/// detector, and their summed largest sealed cross-sections, mm². `None`
+/// when the model is too large for the detector's grid.
+pub(crate) fn suction_cups(placed: &Mesh) -> Option<(usize, f64)> {
+    rs_hollow::detect_suction_cups(&[placed], &[], &SuctionSettings::default())
+        .ok()
+        .map(|c| (c.len(), c.iter().fold(0.0, |a, c| a + c.max_area_mm2)))
 }
 
 /// The cost of printing an orientation, in supports' worth: each support
