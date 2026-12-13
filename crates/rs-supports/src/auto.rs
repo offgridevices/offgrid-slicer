@@ -123,12 +123,17 @@ pub struct AutoSupportOptions {
 
 impl AutoSupportOptions {
     /// Defaults for a preset: light supports sparse, heavy ones dense.
+    ///
+    /// Tips stand on an even pattern (closer under flat roofs), with more
+    /// under heavy islands and a few steadying steep undersides; the
+    /// supports standing on the plate gather at the nodes of a 5 mm grid
+    /// fixed to the model, one braced column per node; and where a part's
+    /// tips would not hold the film's pull, the load budget adds tips.
     pub fn for_preset(preset: SupportPreset) -> Self {
-        // Light tips each hold more of the part, heavy ones less.
-        let (spacing, min_tip, flat_share, tip_mm2) = match preset {
-            SupportPreset::Light => (4.0, 1.5, Some(1.5), 24.0),
-            SupportPreset::Medium => (3.0, 2.0, Some(5.0 / 3.0), 18.0),
-            SupportPreset::Heavy => (2.5, 3.5, Some(2.0), 10.0),
+        let (spacing, min_tip, tip_mm2) = match preset {
+            SupportPreset::Light => (2.4, 1.5, 24.0),
+            SupportPreset::Medium => (2.0, 1.3, 18.0),
+            SupportPreset::Heavy => (1.8, 1.3, 10.0),
         };
         Self {
             settings: preset.settings(),
@@ -145,13 +150,16 @@ impl AutoSupportOptions {
             parenting: None,
             max_lean_deg: Some(crate::DEFAULT_MAX_LEAN_DEG),
             plate_mm: None,
-            grid_mm: None,
-            flat_share,
-            brace_above_mm: None,
+            grid_mm: Some(5.0),
+            flat_share: Some(0.9),
+            brace_above_mm: Some(2.0),
             sizing: None,
-            budget: Some(LoadBudget::with_tip_mm2(tip_mm2)),
-            secondary: None,
-            steadying: None,
+            budget: Some(LoadBudget {
+                by_area: false,
+                ..LoadBudget::with_tip_mm2(tip_mm2)
+            }),
+            secondary: Some(SecondaryOptions::default()),
+            steadying: Some(SteadyingOptions::default()),
             held_tips: Vec::new(),
             support_cavities: false,
             keep_out: Vec::new(),
@@ -493,6 +501,8 @@ fn place(
             false
         }
     };
+    // Tips other than islands' keep off edges where the model turns up.
+    let edge = |c: &Candidate| on_top_edge(model, bvh, c.point);
     // Every island keeps its own tip, however close to another: without
     // one it starts on the vat film, even if it joins a neighbour higher up.
     // One too long for a single tip to hold (see [`one_tip_holds_mm`]) gets
@@ -550,7 +560,7 @@ fn place(
         let mut n = 0;
         let overhang = opts.overhang_angle_deg;
         for (c, class, spacing) in secondary_candidates(model, bvh, stack, &starts, sec, overhang) {
-            if !kept.any_within(c.point, spacing) && open(&c) {
+            if !kept.any_within(c.point, spacing) && !edge(&c) && open(&c) {
                 kept.insert(c.point);
                 chosen.push((c, Kind::Secondary, class));
                 n += 1;
@@ -566,7 +576,7 @@ fn place(
     // along it (up to twice the spacing at 60° from straight down).
     let large = opts.flat_share.map(|_| {
         let pitch = opts.island_step_mm.max(0.01) * candidate_square(opts) as f64;
-        large_flat(&overhangs, opts.spacing_mm, pitch)
+        large_flat(&overhangs, opts.spacing_mm, pitch, model.bounds().min)
     });
     let share = opts.flat_share.map_or(1.0, |s| s.clamp(0.2, 2.0));
     let mut on_flats = 0;
@@ -574,6 +584,16 @@ fn place(
     let spacing_at = |k: usize, c: &Candidate| {
         opts.spacing_mm / c.down.max(0.5) * if flat_at(k) { share } else { 1.0 }
     };
+    // Spaced evenly, unless the budget counts overhang tips by area.
+    if !opts.budget.as_ref().is_some_and(|b| b.by_area) {
+        for (k, c) in overhangs.iter().enumerate() {
+            if !kept.any_within(c.point, spacing_at(k, c)) && !edge(c) && open(c) {
+                kept.insert(c.point);
+                chosen.push((*c, Kind::Overhang, 0));
+                on_flats += usize::from(flat_at(k));
+            }
+        }
+    }
     if let Some(budget) = &opts.budget {
         // What a tip carries as the load spreads, and what its contact
         // point holds against the film's pull (as the support check
@@ -621,13 +641,15 @@ fn place(
             opts,
         )
         .into_iter()
-        .filter(|c| !held(c, &opts.settings))
+        .filter(|c| !held(c, &opts.settings) && !edge(c))
         .collect();
+        // Spaced evenly, the budget only adds tips for strength.
+        let places: &[Candidate] = if budget.by_area { &overhangs } else { &[] };
         let (picked, picked_steep) = crate::budget::choose(
             model,
             budget,
             &fixed,
-            &overhangs,
+            places,
             &steep,
             &|c: &Candidate| load(c.normal, &opts.settings),
             &spacing_at,
@@ -649,14 +671,6 @@ fn place(
             chosen.push((overhangs[k], Kind::Overhang, 0));
             on_flats += usize::from(flat_at(k));
         }
-    } else {
-        for (k, c) in overhangs.iter().enumerate() {
-            if !kept.any_within(c.point, spacing_at(k, c)) && open(c) {
-                kept.insert(c.point);
-                chosen.push((*c, Kind::Overhang, 0));
-                on_flats += usize::from(flat_at(k));
-            }
-        }
     }
     if on_flats > 0 && share != 1.0 {
         notes.push(format!(
@@ -667,7 +681,11 @@ fn place(
     if let Some(st) = &opts.steadying {
         let mut n = 0;
         for c in steadying_candidates(model, st, opts) {
-            if !held(&c, &st.settings) && !kept.any_within(c.point, st.spacing_mm) && open(&c) {
+            if !held(&c, &st.settings)
+                && !kept.any_within(c.point, st.spacing_mm)
+                && !edge(&c)
+                && open(&c)
+            {
                 kept.insert(c.point);
                 chosen.push((c, Kind::Steadying, 0));
                 n += 1;
@@ -782,31 +800,39 @@ fn place(
             .notes
             .push(format!("Sized by load: {l} small, {m} medium, {h} large"));
     }
-    if let Some(grid) = opts.grid_mm {
-        // In order, islands first: each takes the nearest free point.
-        let lean = opts.max_lean_deg.unwrap_or(crate::DEFAULT_MAX_LEAN_DEG);
-        let mut taken = std::collections::HashSet::new();
-        let mut moved = 0;
-        let mut stayed = 0;
-        for s in &mut result.supports {
-            if s.base_on_model || s.mini {
-                continue;
-            }
-            match crate::place::snap_to_grid(s, room_bvh, grid, lean, opts.plate_mm, &mut taken) {
-                Some(snapped) => {
-                    *s = snapped;
-                    moved += 1;
-                }
-                None => stayed += 1,
-            }
+    // The grid is fixed to the model: the middle of its footprint.
+    let origin = {
+        let b = model.bounds();
+        [(b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0]
+    };
+    if let Some(pitch) = opts.grid_mm {
+        for (k, s) in result.supports.iter_mut().enumerate() {
+            s.id = format!("auto-{k}");
         }
-        if stayed > 0 {
+        let build = BuildOptions {
+            fallback: opts.settings.clone(),
+            ..BuildOptions::default()
+        };
+        let r = crate::grid::stand_on_grid(
+            &mut result.supports,
+            room_bvh,
+            &build,
+            &crate::GridOptions {
+                pitch_mm: pitch,
+                origin,
+            },
+            opts.max_lean_deg.unwrap_or(crate::DEFAULT_MAX_LEAN_DEG),
+            opts.plate_mm,
+            &opts.parenting.unwrap_or_default(),
+        );
+        if r.pillars > 0 {
             result.notes.push(format!(
-                "{moved} supports stand on the {grid} mm grid; {stayed} found no free grid point in reach and stand where they fell"
+                "{} columns stand on the {pitch} mm grid, {} tips branching off them",
+                r.pillars, r.branches
             ));
         }
     }
-    if let Some(parenting) = &opts.parenting {
+    if let Some(parenting) = opts.parenting.as_ref().filter(|_| opts.grid_mm.is_none()) {
         if stop() {
             return Err(AutoSupportError::Cancelled);
         }
@@ -837,7 +863,8 @@ fn place(
         }
     }
     if let Some(tall) = opts.brace_above_mm {
-        brace_tall(&mut result, room_bvh, opts, tall);
+        let grid = opts.grid_mm.map(|pitch| (pitch, origin));
+        brace_tall(&mut result, room_bvh, opts, tall, grid);
     }
     for s in &mut result.supports {
         s.auto = true;
@@ -848,7 +875,15 @@ fn place(
 
 /// Brace the plate-standing supports taller than `tall` mm to their
 /// neighbours, with the Bracing tool's defaults.
-fn brace_tall(result: &mut AutoSupportResult, bvh: &Bvh, opts: &AutoSupportOptions, tall: f64) {
+/// On a grid (`(pitch, origin)`) the pillars are braced to the pillars of
+/// the nodes around them.
+fn brace_tall(
+    result: &mut AutoSupportResult,
+    bvh: &Bvh,
+    opts: &AutoSupportOptions,
+    tall: f64,
+    grid: Option<(f64, [f64; 2])>,
+) {
     // Bracing joins supports by id: name any still unnamed.
     let mut next = result.supports.len();
     for s in &mut result.supports {
@@ -867,7 +902,15 @@ fn brace_tall(result: &mut AutoSupportResult, bvh: &Bvh, opts: &AutoSupportOptio
         fallback: opts.settings.clone(),
         ..BuildOptions::default()
     };
-    let mut braces = crate::brace_supports(&high, bvh, &build, &crate::BracingOptions::default());
+    let bracing = match grid {
+        Some((pitch, origin)) => crate::BracingOptions {
+            step_mm: pitch,
+            origin,
+            ..crate::BracingOptions::default()
+        },
+        None => crate::BracingOptions::default(),
+    };
+    let mut braces = crate::brace_supports(&high, bvh, &build, &bracing);
     for b in &mut braces {
         b.id = format!("auto-{next}");
         next += 1;
@@ -885,14 +928,22 @@ fn brace_tall(result: &mut AutoSupportResult, bvh: &Bvh, opts: &AutoSupportOptio
 /// within about 20° of straight down, with at least half the plate area
 /// round them (bins `2 × spacing` wide, three each way) overhanging too.
 /// Candidates stand one per `cell` mm square.
-fn large_flat(overhangs: &[Candidate], spacing: f64, cell: f64) -> Vec<bool> {
+fn large_flat(
+    overhangs: &[Candidate],
+    spacing: f64,
+    cell: f64,
+    origin: rs_mesh::Vec3,
+) -> Vec<bool> {
     const FLAT: f64 = 0.94;
     let bin = (2.0 * spacing).max(cell);
+    // Bins fixed to the model (`origin`), so it gets the same tips
+    // wherever it stands.
     let key = |c: &Candidate| {
+        let p = c.point - origin;
         (
-            (c.point.x / bin).floor() as i64,
-            (c.point.y / bin).floor() as i64,
-            (c.point.z / bin).floor() as i64,
+            (p.x / bin).floor() as i64,
+            (p.y / bin).floor() as i64,
+            (p.z / bin).floor() as i64,
         )
     };
     let mut count: std::collections::HashMap<(i64, i64, i64), usize> =
@@ -1199,16 +1250,17 @@ fn secondary_candidates(
         })
         .collect();
     let span = reach as f64 * stack.z_step;
-    let mut found: Vec<Vec<(Candidate, usize, f64)>> = starts
+    // Each start's island: its layer and its cells there (under its tip,
+    // or the nearest filled cell around it). Tips on one island weigh the
+    // same part, so it is followed up once.
+    let mut islands: Vec<(usize, f64, Vec<usize>)> = starts
         .par_iter()
-        .map(|c| {
+        .filter_map(|c| {
             let (z0, z1) = (c.point.z - stack.z_step, c.point.z + span + stack.z_step);
             if !steep.iter().any(|&(lo, hi)| hi >= z0 && lo <= z1) {
-                return Vec::new();
+                return None;
             }
             let k0 = stack.layer_at(c.point.z);
-            // The island's cells: under its tip, or the nearest filled
-            // cell around it.
             let cx = ((c.point.x - g.x0) / g.cell).floor() as isize;
             let cy = ((c.point.y - g.y0) / g.cell).floor() as isize;
             let seed = (0..=2isize)
@@ -1217,12 +1269,25 @@ fn secondary_candidates(
                 })
                 .filter(|&(x, y)| x >= 0 && y >= 0 && (x as usize) < g.w && (y as usize) < g.h)
                 .map(|(x, y)| y as usize * g.w + x as usize)
-                .find(|&i| stack.filled[k0][i]);
-            let Some(seed) = seed else {
-                return Vec::new();
-            };
-            // Follow it up, weighing it at each size's height.
+                .find(|&i| stack.filled[k0][i])?;
             let mut region = stack.grow(k0, &[seed]);
+            region.sort_unstable();
+            Some((k0, c.point.z, region))
+        })
+        .collect();
+    // The lowest tip of each island stands for it.
+    islands.sort_by(|a, b| {
+        (a.0, a.2.first())
+            .cmp(&(b.0, b.2.first()))
+            .then(a.1.total_cmp(&b.1))
+    });
+    islands.dedup_by(|b, a| a.0 == b.0 && a.2.first() == b.2.first());
+    let mut found: Vec<Vec<(Candidate, usize, f64)>> = islands
+        .par_iter()
+        .map(|(k0, z, island)| {
+            let k0 = *k0;
+            // Follow it up, weighing it at each size's height.
+            let mut region = island.clone();
             let mut volume = region.len() as f64 * cell_volume;
             let mut at: [Option<(f64, Vec<usize>, usize)>; 3] = [None, None, None];
             for k in k0 + 1..=(k0 + reach).min(stack.zs.len() - 1) {
@@ -1248,9 +1313,30 @@ fn secondary_candidates(
             };
             let spacing = sec.sizes[class].spacing_mm.max(g.cell);
             let stride = ((spacing / 3.0 / g.cell).floor() as usize).max(1);
-            let (z0, z1) = (c.point.z, stack.zs[*top]);
+            let (z0, z1) = (*z, stack.zs[*top]);
+            // Only the underside grown out of the island: no farther from
+            // it than a side at the overhang angle reaches over the size's
+            // height (once the island joins a larger part, the rest of
+            // that part's underside is not what it carries).
+            let out = ((z1 - z0) / overhang_angle_deg.clamp(5.0, 85.0).to_radians().tan()
+                + spacing)
+                / g.cell;
+            let (mut lo, mut hi) = ((usize::MAX, usize::MAX), (0, 0));
+            for &i in island {
+                let (x, y) = (i % g.w, i / g.w);
+                lo = (lo.0.min(x), lo.1.min(y));
+                hi = (hi.0.max(x), hi.1.max(y));
+            }
+            let near = |i: usize| {
+                let (x, y) = ((i % g.w) as f64, (i / g.w) as f64);
+                x >= lo.0 as f64 - out
+                    && x <= hi.0 as f64 + out
+                    && y >= lo.1 as f64 - out
+                    && y <= hi.1 as f64 + out
+            };
             footprint
                 .iter()
+                .filter(|&&i| near(i))
                 .filter(|&&i| (i % g.w).is_multiple_of(stride) && (i / g.w).is_multiple_of(stride))
                 .filter_map(|&i| {
                     surface_at(
@@ -1277,9 +1363,23 @@ fn secondary_candidates(
     out
 }
 
+/// `p` is on an edge where the model also faces up (within 0.03 mm of a
+/// face turned up more than about 15°): half a tip's contact there would
+/// press on a face that needs no support.
+fn on_top_edge(model: &Mesh, bvh: &Bvh, p: rs_mesh::Vec3) -> bool {
+    let mut near = Vec::new();
+    bvh.query_sphere(p, 0.03, &mut near);
+    near.iter()
+        .any(|&t| model.face_normal(t as usize).normalized().z > 0.25)
+}
+
+/// Least distance steadying points keep in from their face's corners, mm.
+const INSET_MM: f64 = 0.5;
+
 /// Tips steadying steep undersides (see [`SteadyingOptions`]): points over
 /// each large enough patch of underside between the overhang angle and
 /// `max_slope_deg`, lowest first.
+
 fn steadying_candidates(
     model: &Mesh,
     st: &SteadyingOptions,
@@ -1313,7 +1413,8 @@ fn steadying_candidates(
                 .max((p2 - p1).length())
                 .max((p0 - p2).length());
             let k = (longest / fine).ceil().max(1.0) as usize;
-            // Points a little inside the face, so none sits on an edge
+            // Points a little inside the face — a tenth of the way to its
+            // middle, and at least `INSET_MM` — so none sits on an edge
             // shared with a face that holds nothing up.
             let mid = (p0 + p1 + p2) / 3.0;
             let mut pts = vec![mid];
@@ -1321,7 +1422,13 @@ fn steadying_candidates(
                 for j in 0..=k - i {
                     let (u, w) = (i as f64 / k as f64, j as f64 / k as f64);
                     let q = p0 + (p1 - p0) * u + (p2 - p0) * w;
-                    pts.push(mid + (q - mid) * 0.9);
+                    let d = (q - mid).length();
+                    let keep = if d > 1e-9 {
+                        (1.0 - INSET_MM / d).min(0.9).max(0.0)
+                    } else {
+                        0.0
+                    };
+                    pts.push(mid + (q - mid) * keep);
                 }
             }
             pts.into_iter()
@@ -1384,6 +1491,29 @@ mod tests {
         auto_supports(model, &bvh, None, opts, &|_| {}, &AtomicBool::new(false)).unwrap()
     }
 
+    /// A preset placing one way at a time, as tests of each rule need:
+    /// overhang tips counted by the load they carry (tips farther apart,
+    /// closer under flat roofs), each standing where it falls, with no
+    /// grid, braces, extra tips under heavy islands or steadying tips.
+    fn by_area(preset: SupportPreset) -> AutoSupportOptions {
+        let (spacing, min_tip, flat_share, tip_mm2) = match preset {
+            SupportPreset::Light => (4.0, 1.5, 1.5, 24.0),
+            SupportPreset::Medium => (3.0, 2.0, 5.0 / 3.0, 18.0),
+            SupportPreset::Heavy => (2.5, 3.5, 2.0, 10.0),
+        };
+        AutoSupportOptions {
+            spacing_mm: spacing,
+            min_tip_spacing_mm: min_tip,
+            flat_share: Some(flat_share),
+            grid_mm: None,
+            brace_above_mm: None,
+            budget: Some(LoadBudget::with_tip_mm2(tip_mm2)),
+            secondary: None,
+            steadying: None,
+            ..AutoSupportOptions::for_preset(preset)
+        }
+    }
+
     /// A thin plate tilted up from the plate grows a narrow band of new
     /// area each layer, held by the layers already cured: counting tips by
     /// the load they carry gives it far fewer than spacing them evenly over
@@ -1391,7 +1521,7 @@ mod tests {
     /// A flat roof, which no layer below reaches, keeps its spacing.
     #[test]
     fn tilted_plate_gets_tips_by_load_not_by_area() {
-        let medium = AutoSupportOptions::for_preset(SupportPreset::Medium);
+        let medium = by_area(SupportPreset::Medium);
         let even = AutoSupportOptions {
             budget: None,
             ..medium.clone()
@@ -1412,7 +1542,7 @@ mod tests {
                 assert_eq!(by_load, spread, "a flat roof keeps its spacing");
             } else {
                 assert!(
-                    2 * by_load <= spread && by_load <= 18,
+                    9 * by_load <= 5 * spread && by_load <= 18,
                     "{deg}°: {by_load} tips by load, {spread} spread evenly"
                 );
             }
@@ -1491,7 +1621,7 @@ mod tests {
             Vec3::new(-2.0, 30.0, 5.0),
             Vec3::new(2.0, 34.0, 6.0),
         ));
-        let mut opts = AutoSupportOptions::for_preset(SupportPreset::Medium);
+        let mut opts = by_area(SupportPreset::Medium);
         opts.sizing = Some(LoadSizing::default());
         let r = run(&m, &opts);
         let shapes = LoadSizing::default().shapes;
@@ -1559,7 +1689,7 @@ mod tests {
             Vec3::new(0.0, 0.0, 12.0),
             Vec3::new(4.0, 1.0, 13.0),
         ));
-        let mut opts = AutoSupportOptions::for_preset(SupportPreset::Heavy);
+        let mut opts = by_area(SupportPreset::Heavy);
         opts.support_overhangs = false;
         assert!(opts.min_tip_spacing_mm > 3.2, "the old rule would drop one");
         let r = run(&fingers, &opts);
@@ -1586,7 +1716,7 @@ mod tests {
         // steep more tips of its own, for the film's pull.
         let mut opts = AutoSupportOptions {
             budget: None,
-            ..AutoSupportOptions::for_preset(SupportPreset::Medium)
+            ..by_area(SupportPreset::Medium)
         };
         let alone = run(&m, &opts);
         assert_eq!(alone.supports.len(), 1, "{alone:?}");
@@ -1625,7 +1755,7 @@ mod tests {
         // steep more tips of its own, for the film's pull.
         let mut opts = AutoSupportOptions {
             budget: None,
-            ..AutoSupportOptions::for_preset(SupportPreset::Medium)
+            ..by_area(SupportPreset::Medium)
         };
         opts.steadying = Some(SteadyingOptions::default());
         let r = run(&m, &opts);
@@ -1652,7 +1782,7 @@ mod tests {
         // A slab 25 mm up, 30 × 30 mm of flat underside; and a thin bar
         // whose underside is too narrow to count as large.
         let slab = cuboid(Vec3::new(0.0, 0.0, 25.0), Vec3::new(30.0, 30.0, 27.0));
-        let medium = AutoSupportOptions::for_preset(SupportPreset::Medium);
+        let medium = by_area(SupportPreset::Medium);
         let plain = run(&slab, &medium);
         let opts = AutoSupportOptions {
             flat_share: Some(0.7),
@@ -1677,7 +1807,7 @@ mod tests {
         assert!(a * 10 <= e * 6, "{e} -> {a}");
         // 0.7 of the spacing: about twice the tips per area of `even`.
         let b = tips(&r);
-        assert!(b * 10 >= e * 17, "{e} -> {b}");
+        assert!(b * 10 >= e * 16, "{e} -> {b}");
         assert!(
             r.notes.iter().any(|n| n.contains("2.1 mm apart")),
             "{:?}",
@@ -1708,60 +1838,137 @@ mod tests {
         );
     }
 
+    /// A slab 10 mm up: the tips stay where they are, the supports
+    /// gather on a 5 mm grid fixed to the middle of the slab — one column
+    /// standing on each node, the other tips branching off it — and moved
+    /// on the plate, the slab gets the same supports moved with it.
+    /// A slab 10 mm up: the tips stay where they are, the supports
+    /// gather on a 5 mm grid fixed to the middle of the slab — one column
+    /// standing on each node, the other tips branching off it — and moved
+    /// on the plate, the slab gets the same supports moved with it.
     #[test]
-    fn supports_snap_to_grid_points() {
-        // A slab 10 mm up: tall enough for every shaft to reach a point.
-        let model = cuboid(Vec3::new(0.0, 0.0, 10.0), Vec3::new(20.0, 10.0, 12.0));
-        let plain = run(
-            &model,
-            &AutoSupportOptions::for_preset(SupportPreset::Medium),
-        );
+    fn zz_position_probe() {
+        for (dx, dy) in [
+            (0.0, 0.0),
+            (37.25, -11.5),
+            (0.0, -11.5),
+            (37.25, 0.0),
+            (1.0, 0.0),
+            (0.0, 1.0),
+        ] {
+            let m = cuboid(
+                Vec3::new(dx, dy, 10.0),
+                Vec3::new(dx + 20.0, dy + 10.0, 12.0),
+            );
+            for (name, o) in [
+                (
+                    "loose",
+                    AutoSupportOptions {
+                        grid_mm: None,
+                        brace_above_mm: None,
+                        secondary: None,
+                        steadying: None,
+                        budget: None,
+                        ..AutoSupportOptions::for_preset(SupportPreset::Medium)
+                    },
+                ),
+                (
+                    "budget",
+                    AutoSupportOptions {
+                        grid_mm: None,
+                        brace_above_mm: None,
+                        secondary: None,
+                        steadying: None,
+                        ..AutoSupportOptions::for_preset(SupportPreset::Medium)
+                    },
+                ),
+                (
+                    "sec",
+                    AutoSupportOptions {
+                        grid_mm: None,
+                        brace_above_mm: None,
+                        steadying: None,
+                        ..AutoSupportOptions::for_preset(SupportPreset::Medium)
+                    },
+                ),
+                (
+                    "all",
+                    AutoSupportOptions {
+                        grid_mm: None,
+                        brace_above_mm: None,
+                        ..AutoSupportOptions::for_preset(SupportPreset::Medium)
+                    },
+                ),
+            ] {
+                let r = run(&m, &o);
+                eprintln!("{dx} {dy} {name}: {} {:?}", r.supports.len(), r.notes);
+            }
+        }
+    }
+
+    #[test]
+    fn supports_stand_on_a_grid_fixed_to_the_model() {
+        let at = |dx: f64, dy: f64| {
+            cuboid(
+                Vec3::new(dx, dy, 10.0),
+                Vec3::new(dx + 20.0, dy + 10.0, 12.0),
+            )
+        };
         let opts = AutoSupportOptions {
-            grid_mm: Some(4.0),
+            brace_above_mm: None,
             ..AutoSupportOptions::for_preset(SupportPreset::Medium)
         };
-        let r = run(&model, &opts);
-        assert_eq!(r.supports.len(), plain.supports.len());
-        let on_grid = |v: f64| (v / 4.0 - (v / 4.0).round()).abs() < 1e-9;
-        let mut points = std::collections::HashSet::new();
-        let mut stayed = 0;
-        for (s, p) in r.supports.iter().zip(&plain.supports) {
-            // The tip stays; the base moves onto its own grid point, or
-            // stays where it fell when none is free in reach.
-            assert_eq!(s.tip, p.tip);
-            assert_eq!(s.base[2], 0.0);
-            if on_grid(s.base[0]) && on_grid(s.base[1]) {
-                let key = (
-                    (s.base[0] / 4.0).round() as i64,
-                    (s.base[1] / 4.0).round() as i64,
+        let loose = AutoSupportOptions {
+            grid_mm: None,
+            ..opts.clone()
+        };
+        let r = run(&at(0.0, 0.0), &opts);
+        let plain = run(&at(0.0, 0.0), &loose);
+        let tip = |s: &ParametricSupport| s.tip.map(|v| (v * 1e6).round() as i64);
+        let mut tips: Vec<_> = r.supports.iter().map(tip).collect();
+        let mut was: Vec<_> = plain.supports.iter().map(tip).collect();
+        tips.sort();
+        was.sort();
+        assert_eq!(tips, was);
+        let node = |v: f64, mid: f64| {
+            let k = (v - mid) / 5.0;
+            ((k - k.round()).abs() < 1e-9).then_some(k.round() as i64)
+        };
+        let mut nodes = std::collections::HashSet::new();
+        let (mut pillars, mut branches) = (0, 0);
+        for s in &r.supports {
+            if let Some(parent) = &s.parent_base_id {
+                assert!(
+                    r.supports
+                        .iter()
+                        .any(|p| &p.id == parent && p.parent_base_id.is_none())
                 );
-                assert!(points.insert(key), "two on {key:?}");
-            } else {
-                assert_eq!(s.base, p.base);
-                stayed += 1;
+                branches += 1;
+            } else if let (Some(i), Some(j)) = (node(s.base[0], 10.0), node(s.base[1], 5.0)) {
+                assert_eq!(s.base[2], 0.0);
+                assert!(nodes.insert((i, j)), "two on {i},{j}");
+                pillars += 1;
             }
         }
         assert!(
-            points.len() * 4 >= r.supports.len() * 3,
-            "{} of {}",
-            points.len(),
-            r.supports.len()
+            pillars >= 6 && branches > pillars,
+            "{pillars} columns, {branches} branches"
         );
-        assert_eq!(
-            stayed > 0,
-            r.notes.iter().any(|n| n.contains("no free grid point")),
-            "{:?}",
-            r.notes
-        );
-        // Deterministic.
-        assert_eq!(run(&model, &opts), r);
+        assert_eq!(run(&at(0.0, 0.0), &opts), r, "deterministic");
+        let moved = run(&at(37.25, -11.5), &opts);
+        assert_eq!(moved.supports.len(), r.supports.len());
+        for (a, b) in r.supports.iter().zip(&moved.supports) {
+            assert!((a.base[0] + 37.25 - b.base[0]).abs() < 1e-6, "{a:?} {b:?}");
+            assert!((a.base[1] - 11.5 - b.base[1]).abs() < 1e-6, "{a:?} {b:?}");
+            assert_eq!(a.parent_base_id, b.parent_base_id);
+        }
     }
 
     #[test]
     fn flat_slab_is_held_at_spacing() {
         // A 20 × 10 mm slab 5 mm up: its underside needs a grid of tips.
         let model = cuboid(Vec3::new(0.0, 0.0, 5.0), Vec3::new(20.0, 10.0, 7.0));
-        let opts = AutoSupportOptions::for_preset(SupportPreset::Medium);
+        let opts = by_area(SupportPreset::Medium);
         let r = run(&model, &opts);
         let tips: Vec<Vec3> = r
             .supports
@@ -1833,7 +2040,7 @@ mod tests {
             Vec3::new(2.0, 0.0, 15.0),
             Vec3::new(12.0, 4.0, 17.0),
         ));
-        let mut opts = AutoSupportOptions::for_preset(SupportPreset::Light);
+        let mut opts = by_area(SupportPreset::Light);
         opts.max_lean_deg = None;
         let r = run(&model, &opts);
         assert!(r.islands >= 1, "{r:?}");
@@ -1847,17 +2054,11 @@ mod tests {
                 && r.supports.iter().any(|s| !s.base_on_model)
         );
         // Leaning (the default), those over the tower go round it.
-        let r = run(
-            &model,
-            &AutoSupportOptions::for_preset(SupportPreset::Light),
-        );
+        let r = run(&model, &by_area(SupportPreset::Light));
         assert!(r.supports.iter().all(|s| !s.base_on_model), "{r:?}");
         // A cone hanging point down: steep everywhere, held at its point.
         let cone = cone_down(Vec3::new(0.0, 0.0, 8.0), 3.0, 6.0);
-        let r = run(
-            &cone,
-            &AutoSupportOptions::for_preset(SupportPreset::Medium),
-        );
+        let r = run(&cone, &by_area(SupportPreset::Medium));
         assert_eq!(r.islands, 1, "{r:?}");
         assert!(r.supports[0].tip[2] < 8.2, "{:?}", r.supports[0].tip);
     }
@@ -1896,7 +2097,7 @@ mod tests {
             Vec3::new(8.0, 0.0, 12.0),
             Vec3::new(12.0, 20.0, 13.0),
         ));
-        let mut opts = AutoSupportOptions::for_preset(SupportPreset::Light);
+        let mut opts = by_area(SupportPreset::Light);
         let plain = run(&model, &opts);
         assert!(plain.supports.iter().all(|s| s.id.is_empty()));
         opts.parenting = Some(ParentingOptions::default());

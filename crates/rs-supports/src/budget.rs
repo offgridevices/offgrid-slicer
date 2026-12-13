@@ -50,6 +50,10 @@ use crate::quality::{Pieces, label};
 /// Load budget of automatic overhang tips (see the module notes).
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LoadBudget {
+    /// Count overhang tips by the load they carry; off, overhang tips are
+    /// spaced evenly and the budget only adds tips where a part's tips
+    /// would not hold the film's pull (the strength rule below).
+    pub by_area: bool,
     /// Cross-section one tip carries where it touches, mm².
     pub tip_mm2: f64,
     /// What a piece carries grows by this factor per mm built above.
@@ -86,6 +90,7 @@ impl LoadBudget {
     /// The budget with each tip holding `tip_mm2`.
     pub fn with_tip_mm2(tip_mm2: f64) -> Self {
         Self {
+            by_area: true,
             tip_mm2,
             // 12 % more for every 0.2 mm built above.
             growth_per_mm: 1.12f64.powf(5.0),
