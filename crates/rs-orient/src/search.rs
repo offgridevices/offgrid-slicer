@@ -13,7 +13,13 @@ use crate::fit::{Outline, Room};
 use crate::model::{Heuristic, OrientModel, Preset};
 use crate::rotation::{down_for_rotation, euler_deg, rotation_for_down};
 use crate::standard::{Standard, first_best};
-use crate::trial::{FINAL_TRIALS, MEASURABLY_LESS, QUICK_STEP_MM, Trial, TrialOptions, run_trial};
+use crate::trial::{
+    FINAL_TRIALS, MEASURABLY_LESS, QUICK_STEP_MM, Trial, TrialOptions, run_trial, suction_cups,
+};
+
+/// At most this many of the standard rule's best ways up are checked for
+/// suction cups (see [`Orienter::without_cups`]).
+pub const CUP_CHECKS: usize = 6;
 
 /// How [`auto_orient`] chooses the way up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -165,7 +171,7 @@ impl Orienter {
         let prepared = Prepared::new(mesh).ok_or(OrientError::EmptyMesh)?;
         Ok(Self {
             prepared,
-            mesh: opts.trial.is_some().then(|| mesh.clone()),
+            mesh: (opts.trial.is_some() || opts.method == Method::Standard).then(|| mesh.clone()),
             params: MeasureParams::new(
                 opts.overhang_angle_deg,
                 opts.lift_mm,
@@ -369,9 +375,7 @@ impl Orienter {
         } else {
             &fitting
         };
-        let (up, area) = first_best(pool)
-            .map(|i| pool[i])
-            .ok_or(OrientError::EmptyMesh)?;
+        let (up, area) = self.without_cups(pool, &check)?;
         let mut best = self.evaluate_downs(&[-up])?.remove(0);
         best.score = area;
         best.terms = None;
@@ -395,6 +399,44 @@ impl Orienter {
             method: Method::Standard,
             model: "standard".into(),
         })
+    }
+
+    /// Of `pool` (ways up and their areas needing support, in list order),
+    /// the best that leaves no suction cup: a cup pulls on the part every
+    /// layer, which no saving in supports is worth. The ways up are checked
+    /// best first with the slicer's own detector, at most [`CUP_CHECKS`];
+    /// when all of those seal a cup (or the model is too large for the
+    /// detector), the best.
+    fn without_cups(
+        &self,
+        pool: &[(Vec3, f64)],
+        check: &impl Fn() -> Result<(), OrientError>,
+    ) -> Result<(Vec3, f64), OrientError> {
+        let first = first_best(pool).ok_or(OrientError::EmptyMesh)?;
+        let Some(mesh) = &self.mesh else {
+            return Ok(pool[first]);
+        };
+        // Best first; ties keep list order.
+        let mut order: Vec<usize> = (0..pool.len()).collect();
+        order.sort_by(|&a, &b| pool[a].1.total_cmp(&pool[b].1).then(a.cmp(&b)));
+        order.retain(|&i| i != first);
+        order.insert(0, first);
+        for &i in order.iter().take(CUP_CHECKS) {
+            check()?;
+            let mut placed = mesh.transformed(&rotation_for_down(-pool[i].0));
+            let low = placed.bounds().min.z;
+            placed.transform(&Mat4::translation(Vec3::new(
+                0.0,
+                0.0,
+                self.opts.lift_mm - low,
+            )));
+            match suction_cups(&placed) {
+                Some((0, _)) => return Ok(pool[i]),
+                Some(_) => {}
+                None => break,
+            }
+        }
+        Ok(pool[first])
     }
 
     /// The best of the refined `shortlist`: with trial supports, the
