@@ -25,6 +25,7 @@ mod auto;
 mod bench_islands;
 mod bracing;
 mod branch;
+mod budget;
 mod build;
 mod edit;
 mod fill;
@@ -51,6 +52,7 @@ pub use auto::{
 };
 pub use bracing::{BraceDiagonals, BracePattern, BracingOptions, brace_supports};
 pub use branch::{ParentingOptions, ParentingReport, assign_ids, auto_parent, support_on_support};
+pub use budget::LoadBudget;
 pub use build::{
     BuildCache, BuildOptions, BuiltSupport, CachedBuild, RaftBase, SupportAxis, SupportBuilder,
     build_support_mesh, plate_footprints, support_axis,

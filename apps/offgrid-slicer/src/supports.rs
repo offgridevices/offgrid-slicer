@@ -159,10 +159,11 @@ impl AutoUi {
             load_presets: SupportPreset::ALL,
             island_mm2: sizing.island_mm2,
             load_mm3: sizing.overhang_mm3,
-            // On, as in the default automatic-support preset.
-            secondary: true,
+            // Off: overhang tips are counted by the load they carry, and
+            // every extra tip is one more column the film pulls on.
+            secondary: false,
             secondary_opts: Default::default(),
-            steadying: true,
+            steadying: false,
             steadying_opts: Default::default(),
         }
     }

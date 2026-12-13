@@ -169,11 +169,11 @@ fn turns_only_when_measurably_better() {
         // The way up chosen today, pinned so a faster search must pick
         // the same.
         let pinned = match name {
-            "figure" => [0.0530, 0.8039, 0.5924],
-            "tower" => [-0.5812, 0.5790, 0.5718],
-            "cup" => [0.0, 0.0, 1.0],
-            "plate" => [-0.0016, -0.8173, -0.5762],
-            "bracket" => [-0.5824, -0.5762, -0.5734],
+            "figure" => [1.0, 0.0, 0.0],
+            "tower" => [-0.5827, -0.5780, -0.5713],
+            "cup" => [-1.0, 0.0, 0.0],
+            "plate" => [0.0024, 0.8207, -0.5714],
+            "bracket" => [-1.0, 0.0, 0.0],
             other => panic!("no pinned way up for {other}"),
         };
         let d = r.best.down;

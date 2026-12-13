@@ -18,6 +18,9 @@
 //!   [`Quality::worst_tip_load`] is the largest share of that pull per
 //!   unit of contact area anywhere in the print, as a fraction of what a
 //!   contact point holds: above 1, tips there are likely to tear off.
+//!   The film pulls straight down; a tip leaning off vertical takes that
+//!   pull partly sideways, bending its cone ([`bending_share`]), so it
+//!   holds less than a straight one with the same contact point.
 //!   It compares layouts and orientations; the absolute numbers are
 //!   estimates (see [`QualityOptions::peel_kpa`]). A piece the film pulls
 //!   on that no tip holds at all has no such share: it is
@@ -252,6 +255,11 @@ pub(crate) fn measure(
         std::f64::consts::PI * d * d / 4.0
     };
     q.contact_mm2 = holding.iter().map(|s| contact(s)).sum();
+    // What each tip holds against the film's straight pull, N.
+    let holds = |s: &ParametricSupport| {
+        let settings = s.settings.as_ref().unwrap_or(&build.fallback);
+        opts.tip_mpa * contact(s) / bending_share(s, settings)
+    };
 
     if opts.islands {
         let built = SupportBuilder::new(supports, build).combined_mesh();
@@ -268,7 +276,7 @@ pub(crate) fn measure(
     }
 
     coverage(model, bvh, &holding, opts, islands, overhangs, &mut q);
-    peel(model, &holding, &contact, opts, &mut q);
+    peel(model, &holding, &holds, opts, &mut q);
     q
 }
 
@@ -288,7 +296,10 @@ fn coverage(
     let held = |p: Vec3| p.z < len && foot.holds(p, a.overhang_angle_deg, len);
     let exclusions = Exclusions::new(model, bvh, a);
     let share = a.flat_share.map_or(1.0, |s| s.clamp(0.2, 2.0)).max(1.0);
-    let longest = 2.0 * a.spacing_mm * share * opts.reach_share;
+    // Overhang tips counted by load stand up to this share of the
+    // spacing apart.
+    let budget_reach = a.budget.map_or(1.0, |b| b.reach.max(1.0));
+    let longest = 2.0 * a.spacing_mm * share * budget_reach * opts.reach_share;
     let mut tips = SpatialHash::new(longest.max(a.min_tip_spacing_mm).max(0.5));
     for s in holding {
         tips.insert(Vec3::new(s.tip[0], s.tip[1], s.tip[2]));
@@ -332,7 +343,7 @@ fn coverage(
         let reach = if island {
             a.min_tip_spacing_mm.max(0.5)
         } else {
-            a.spacing_mm * share / c.down.max(0.5)
+            a.spacing_mm * share * budget_reach / c.down.max(0.5)
         } * opts.reach_share;
         if tips.any_within(c.point, reach + 1e-6) || exclusions.check(bvh, &c).is_some() {
             continue;
@@ -348,8 +359,9 @@ fn coverage(
 }
 
 /// Union-find over the pieces of the model, layer by layer.
-struct Pieces {
-    parent: Vec<u32>,
+#[derive(Default)]
+pub(crate) struct Pieces {
+    pub(crate) parent: Vec<u32>,
     /// Per root: what the tips joined to it hold, N, how many there are,
     /// and whether it stands on the plate.
     holds_n: Vec<f64>,
@@ -358,7 +370,7 @@ struct Pieces {
 }
 
 impl Pieces {
-    fn add(&mut self) -> u32 {
+    pub(crate) fn add(&mut self) -> u32 {
         let id = self.parent.len() as u32;
         self.parent.push(id);
         self.holds_n.push(0.0);
@@ -367,7 +379,7 @@ impl Pieces {
         id
     }
 
-    fn root(&mut self, mut a: u32) -> u32 {
+    pub(crate) fn root(&mut self, mut a: u32) -> u32 {
         while self.parent[a as usize] != a {
             let p = self.parent[a as usize];
             self.parent[a as usize] = self.parent[p as usize];
@@ -376,7 +388,7 @@ impl Pieces {
         a
     }
 
-    fn join(&mut self, a: u32, b: u32) {
+    pub(crate) fn join(&mut self, a: u32, b: u32) {
         let (a, b) = (self.root(a), self.root(b));
         if a == b {
             return;
@@ -393,7 +405,7 @@ impl Pieces {
 /// must be `u32::MAX`, numbered from 0 in the order of their first cell;
 /// returns how many there are. Only filled cells are visited (most of a
 /// layer is empty).
-fn label(layer: &Cells, w: usize, h: usize, out: &mut [u32]) -> u32 {
+pub(crate) fn label(layer: &Cells, w: usize, h: usize, out: &mut [u32]) -> u32 {
     let mut count = 0;
     let mut stack = Vec::new();
     for start in layer.ones() {
@@ -473,12 +485,51 @@ fn layer_pieces(
     LayerPieces { cells, joins }
 }
 
+/// How much more a tip's cone is stressed by a pull straight down than
+/// by the same pull along its axis (1 for a straight tip).
+///
+/// A tip leaning θ off vertical takes the pull F as F·cos θ along its
+/// axis, highest at the contact point (radius r₀), and F·sin θ sideways,
+/// which bends the cone: x along the cone from the contact, the bending
+/// stress is 4·F·sin θ·x / (π·r(x)³) with r(x) = r₀ + s·x. Compared with
+/// the axial stress at the contact, F / (π·r₀²), the bending peaks where
+/// x / r(x)³ does, at x = r₀ / (2s) (or the tip's end, if shorter), at
+/// 4·r₀²·x / r(x)³ times. The two are added, as a crack starting from
+/// either gives way.
+pub(crate) fn bending_share(s: &ParametricSupport, settings: &rs_scene::SupportSettings) -> f64 {
+    let n = Vec3::new(s.tip_normal[0], s.tip_normal[1], s.tip_normal[2]);
+    bending_share_at(n, settings)
+}
+
+/// [`bending_share`] of a tip of `settings` on a surface facing `n`.
+pub(crate) fn bending_share_at(n: Vec3, settings: &rs_scene::SupportSettings) -> f64 {
+    let tip = tip_settings(settings);
+    let r0 = (tip.point_diameter / 2.0).max(0.01);
+    let length = tip.length.max(0.0);
+    let slope = ((tip.diameter - tip.point_diameter) / 2.0 / length.max(1e-6)).max(0.0);
+    if n.length() < 1e-9 || length <= 0.0 {
+        return 1.0;
+    }
+    let dir = crate::place::blend_down(n.normalized(), tip.angle);
+    // dir runs from the contact into the support, downward for a tip
+    // holding an underside.
+    let cos = (-dir.z).clamp(0.0, 1.0);
+    let sin = (1.0 - cos * cos).sqrt();
+    let x = if slope > 0.0 {
+        (r0 / (2.0 * slope)).min(length)
+    } else {
+        length
+    };
+    let r = r0 + slope * x;
+    cos + 4.0 * r0 * r0 * x / (r * r * r) * sin
+}
+
 /// The film's pull on each layer and how the tips under each piece share
 /// it.
 fn peel(
     model: &Mesh,
     holding: &[&ParametricSupport],
-    contact: &dyn Fn(&ParametricSupport) -> f64,
+    holds: &dyn Fn(&ParametricSupport) -> f64,
     opts: &QualityOptions,
     q: &mut Quality,
 ) {
@@ -495,7 +546,7 @@ fn peel(
         .iter()
         .map(|s| {
             let p = Vec3::new(s.tip[0], s.tip[1], s.tip[2]);
-            (stack.layer_at(p.z), p, opts.tip_mpa * contact(s))
+            (stack.layer_at(p.z), p, holds(s))
         })
         .collect();
     tips.sort_by_key(|t| t.0);

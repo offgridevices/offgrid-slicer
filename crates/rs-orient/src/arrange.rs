@@ -151,8 +151,7 @@ pub fn arrange(
     let half = opts.spacing_mm.max(0.0) * 0.5;
     let steps = opts.rotations.max(1);
     let hulls: Vec<Vec<P>> = items.iter().map(|it| convex_hull(&it.points)).collect();
-    let mut order: Vec<usize> = (0..items.len()).filter(|&i| !hulls[i].is_empty()).collect();
-    order.sort_by(|&a, &b| area(&hulls[b]).total_cmp(&area(&hulls[a])).then(a.cmp(&b)));
+    let order = largest_first(&hulls);
 
     let region_lo = [
         -plate_size[0] * 0.5 + opts.margin_mm,
@@ -402,6 +401,23 @@ fn free_range(p: &Pose, region_lo: P, region_hi: P) -> Option<(P, P)> {
         };
     }
     Some((lo, hi))
+}
+
+/// The non-empty footprints, largest first; footprints the same size to
+/// rounding (copies of one model, wherever they stand) keep their order, so
+/// arranging again places them the same way.
+fn largest_first(hulls: &[Vec<P>]) -> Vec<usize> {
+    let areas: Vec<f64> = hulls.iter().map(|h| area(h)).collect();
+    let mut order: Vec<usize> = (0..hulls.len()).filter(|&i| !hulls[i].is_empty()).collect();
+    order.sort_by(|&a, &b| {
+        let (x, y) = (areas[a], areas[b]);
+        if (x - y).abs() <= 1e-6 * x.abs().max(y.abs()) {
+            a.cmp(&b)
+        } else {
+            y.total_cmp(&x)
+        }
+    });
+    order
 }
 
 /// Best translation for `p`: `(objective, translation)`, or `None` if it
@@ -744,6 +760,21 @@ mod tests {
         // On the plate.
         assert!(lo[0] >= -47.0 - 1e-6 && hi[0] <= 47.0 + 1e-6);
         assert!(lo[1] >= -27.0 - 1e-6 && hi[1] <= 27.0 + 1e-6);
+    }
+
+    #[test]
+    fn copies_of_one_footprint_keep_their_order_wherever_they_stand() {
+        // The same footprint at two places: its area differs in the last
+        // digits, which must not decide which copy goes first.
+        let a = convex_hull(&rect(10.0, 4.0, [-16.102, 0.138]).points);
+        let b: Vec<P> = a.iter().map(|v| [v[0] * (1.0 + 1e-13), v[1]]).collect();
+        assert!(area(&b) > area(&a));
+        let small = convex_hull(&rect(2.0, 2.0, [0.0, 0.0]).points);
+        assert_eq!(
+            largest_first(&[a.clone(), b.clone(), small.clone()]),
+            [0, 1, 2]
+        );
+        assert_eq!(largest_first(&[small, b, a]), [1, 2, 0]);
     }
 
     #[test]

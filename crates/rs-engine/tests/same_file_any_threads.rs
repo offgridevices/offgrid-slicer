@@ -139,6 +139,8 @@ fn the_file_is_the_same_at_1_3_and_8_threads_and_unchanged() {
     }
     assert_eq!(
         got,
-        ["ca4c97f2ed1ffdf4", "21a51a69a85179c0", "489b6572916f428a"]
+        // The first changed when difference chunks were kept to plain
+        // steps within ±15 (the printer misreads others).
+        ["b19aff6162319e23", "21a51a69a85179c0", "489b6572916f428a"]
     );
 }

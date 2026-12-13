@@ -1442,10 +1442,8 @@ mod tests {
         h.click("1  Prepare");
         h.click("More automatic settings");
         h.click("Support overhangs");
-        // Without the extra and steadying tips, which are on by default and
-        // have their own sizes.
-        h.click("More tips under heavy islands");
-        h.click("Steadying tips on steep undersides");
+        // The extra and steadying tips (with their own sizes) are off by
+        // default.
         h.click("Island supports Heavy");
         let a = &h.app.supports.auto;
         assert!(!a.overhangs && !a.secondary && !a.steadying);
@@ -1597,10 +1595,7 @@ mod tests {
         h.add_mesh(m);
         h.click("1  Prepare");
         h.click("More automatic settings");
-        // Both are on by default: off first, to compare.
-        assert!(h.app.supports.auto.secondary && h.app.supports.auto.steadying);
-        h.click("More tips under heavy islands");
-        h.click("Steadying tips on steep undersides");
+        // Both are off by default.
         assert!(!h.app.supports.auto.secondary && !h.app.supports.auto.steadying);
         h.click("Selected model");
         h.settle();
@@ -1625,8 +1620,12 @@ mod tests {
             .filter(|s| s.settings.as_ref() == Some(&ultra))
             .count();
         assert!(steady >= 2, "{all:?}");
-        // Besides those, more tips than the lone island tip and the post's.
-        assert!(all.len() - steady > alone, "{} {alone}", all.len());
+        // More tips in all, the extra island tips named in the notes (they
+        // count against the load the part's overhang tips carry, so they
+        // may stand in for some of those).
+        assert!(all.len() > alone, "{} {alone}", all.len());
+        let notes = &h.app.supports.auto_notes.other;
+        assert!(notes.iter().any(|n| n.contains("grows heavy")), "{notes:?}");
     }
 
     /// A model can have a raft of its own: the Raft controls then set
