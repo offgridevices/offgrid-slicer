@@ -1620,8 +1620,12 @@ mod tests {
             .filter(|s| s.settings.as_ref() == Some(&ultra))
             .count();
         assert!(steady >= 2, "{all:?}");
-        // Besides those, more tips than the lone island tip and the post's.
-        assert!(all.len() - steady > alone, "{} {alone}", all.len());
+        // More tips in all, the extra island tips named in the notes (they
+        // count against the load the part's overhang tips carry, so they
+        // may stand in for some of those).
+        assert!(all.len() > alone, "{} {alone}", all.len());
+        let notes = &h.app.supports.auto_notes.other;
+        assert!(notes.iter().any(|n| n.contains("grows heavy")), "{notes:?}");
     }
 
     /// A model can have a raft of its own: the Raft controls then set
