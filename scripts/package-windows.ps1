@@ -41,7 +41,7 @@ $targetDir = $env:CARGO_TARGET_DIR
 if (-not $targetDir) { $targetDir = Join-Path $root 'target' }
 $exe = Join-Path $targetDir 'release\offgrid-slicer.exe'
 if (-not (Test-Path -LiteralPath $exe)) {
-    throw "No app at $exe: build it first (cargo build --release -p offgrid-slicer)"
+    throw "No app at ${exe}: build it first (cargo build --release -p offgrid-slicer)"
 }
 
 $dist = Join-Path $targetDir 'dist'
