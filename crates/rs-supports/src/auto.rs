@@ -575,22 +575,12 @@ fn place(
         opts.spacing_mm / c.down.max(0.5) * if flat_at(k) { share } else { 1.0 }
     };
     if let Some(budget) = &opts.budget {
-        // The new area a tip holds up, and what its contact point holds
-        // against the film's pull (as the support check measures it); a
-        // tip leaning off vertical holds less, as the film's straight pull
-        // bends it. Tips placed by hand count as
-        // straight Medium ones.
-        let peel = crate::quality::PEEL_KPA * 1e-3;
-        let load = |n: rs_mesh::Vec3, settings: &SupportSettings| -> crate::budget::Load {
-            let bend = crate::quality::bending_share_at(n, settings);
-            let d = crate::place::tip_settings(settings).point_diameter.max(0.0);
-            let contact = std::f64::consts::PI * d * d / 4.0;
-            [
-                budget.tip_mm2,
-                crate::quality::TIP_MPA * contact / bend / peel,
-            ]
+        // A tip leaning off vertical carries less (the film's straight
+        // pull bends it); tips placed by hand count as straight.
+        let carry = |n: rs_mesh::Vec3, settings: &SupportSettings| {
+            budget.tip_mm2 / crate::quality::bending_share_at(n, settings)
         };
-        let fixed: Vec<(rs_mesh::Vec3, crate::budget::Load)> = chosen
+        let fixed: Vec<(rs_mesh::Vec3, f64)> = chosen
             .iter()
             .map(|c| {
                 let settings = if c.1 == Kind::Overhang {
@@ -598,53 +588,26 @@ fn place(
                 } else {
                     island_settings
                 };
-                (c.0.point, load(c.0.normal, settings))
+                (c.0.point, carry(c.0.normal, settings))
             })
-            .chain(opts.held_tips.iter().map(|&[x, y, z]| {
-                (
-                    rs_mesh::Vec3::new(x, y, z),
-                    load(-rs_mesh::Vec3::Z, &opts.settings),
-                )
-            }))
+            .chain(
+                opts.held_tips
+                    .iter()
+                    .map(|&[x, y, z]| (rs_mesh::Vec3::new(x, y, z), budget.tip_mm2)),
+            )
             .collect();
-        // Undersides too steep for overhang tips but not for a tip to
-        // hold, for pieces their other tips cannot hold.
-        let steep: Vec<Candidate> = steadying_candidates(
-            model,
-            &SteadyingOptions {
-                // Sampled a third of the closest tips may stand apart.
-                spacing_mm: opts.min_tip_spacing_mm.max(0.3),
-                min_area_mm2: 0.0,
-                max_slope_deg: SecondaryOptions::default().max_slope_deg,
-                settings: opts.settings.clone(),
-            },
-            opts,
-        )
-        .into_iter()
-        .filter(|c| !held(c, &opts.settings))
-        .collect();
-        let (picked, picked_steep) = crate::budget::choose(
+        let picked = crate::budget::choose(
             model,
             budget,
             &fixed,
             &overhangs,
-            &steep,
-            &|c: &Candidate| load(c.normal, &opts.settings),
+            &|c: &Candidate| carry(c.normal, &opts.settings),
             &spacing_at,
             opts.min_tip_spacing_mm,
             &mut open,
             &mut kept,
             &stop,
         );
-        if !picked_steep.is_empty() {
-            notes.push(format!(
-                "{} tips on steep undersides hold parts their other tips could not",
-                picked_steep.len()
-            ));
-        }
-        for k in picked_steep {
-            chosen.push((steep[k], Kind::Overhang, 0));
-        }
         for k in picked {
             chosen.push((overhangs[k], Kind::Overhang, 0));
             on_flats += usize::from(flat_at(k));
@@ -1384,17 +1347,19 @@ mod tests {
         auto_supports(model, &bvh, None, opts, &|_| {}, &AtomicBool::new(false)).unwrap()
     }
 
-    /// A thin plate at any tilt up to 60° gets about one tip for every
-    /// [`LoadBudget::tip_mm2`] of its underside seen from below, however
-    /// tall it stands: each layer reaches out over a band of new area and
-    /// the tips follow that band up the slope. Spacing tips evenly over
-    /// the underside puts half as many again on it, and steep undersides
-    /// none. Nothing is left in mid-air, out of reach or overloaded.
+    /// A thin plate tilted up from the plate grows a narrow band of new
+    /// area each layer, held by the layers already cured: counting tips by
+    /// the load they carry gives it far fewer than spacing them evenly over
+    /// its whole underside, and leaves nothing in mid-air or out of reach.
+    /// A flat roof, which no layer below reaches, keeps its spacing.
     #[test]
-    fn tilted_plate_gets_a_tip_per_area_seen_from_below() {
+    fn tilted_plate_gets_tips_by_load_not_by_area() {
         let medium = AutoSupportOptions::for_preset(SupportPreset::Medium);
-        let tip_mm2 = medium.budget.unwrap().tip_mm2;
-        for deg in [0.0, 15.0, 30.0, 45.0, 60.0] {
+        let even = AutoSupportOptions {
+            budget: None,
+            ..medium.clone()
+        };
+        for deg in [0.0, 15.0, 30.0, 45.0] {
             let mut m = cuboid(Vec3::new(-25.0, -5.0, -1.0), Vec3::new(25.0, 5.0, 1.0));
             m.transform(&rs_mesh::Mat4::rotation(Vec3::Y, f64::to_radians(deg)));
             let b = m.bounds();
@@ -1404,14 +1369,18 @@ mod tests {
                 5.0 - b.min.z,
             )));
             let bvh = Bvh::build(&m);
-            let placed = run(&m, &medium).supports;
-            let expected = 50.0 * 10.0 * f64::to_radians(deg).cos() / tip_mm2;
-            let n = placed.len() as f64;
-            assert!(
-                (n - expected).abs() <= 0.2 * expected + 2.0,
-                "{deg}°: {n} tips, about {expected:.0} expected"
-            );
+            let by_load = run(&m, &medium).supports.len();
+            let spread = run(&m, &even).supports.len();
+            if deg == 0.0 {
+                assert_eq!(by_load, spread, "a flat roof keeps its spacing");
+            } else {
+                assert!(
+                    2 * by_load <= spread && by_load <= 18,
+                    "{deg}°: {by_load} tips by load, {spread} spread evenly"
+                );
+            }
             let check = crate::QualityOptions::for_auto(medium.clone());
+            let placed = run(&m, &medium).supports;
             let q = crate::assess(&m, &bvh, &placed, &crate::BuildOptions::default(), &check);
             assert!(
                 q.islands_left == 0 && q.uncovered.is_empty() && q.overloaded_layers == 0,
