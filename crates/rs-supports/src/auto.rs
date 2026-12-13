@@ -599,6 +599,24 @@ fn place(
             }
         }
     }
+    // Steadying tips first: the load budget counts what they hold.
+    if let Some(st) = &opts.steadying {
+        let mut n = 0;
+        for c in steadying_candidates(model, st, opts) {
+            if !held(&c, &st.settings)
+                && !kept.any_within(c.point, st.spacing_mm)
+                && !edge(&c)
+                && open(&c)
+            {
+                kept.insert(c.point);
+                chosen.push((c, Kind::Steadying, 0));
+                n += 1;
+            }
+        }
+        if n > 0 {
+            notes.push(format!("{n} ultra-light tips steady steep undersides"));
+        }
+    }
     if let Some(budget) = &opts.budget {
         // What a tip carries as the load spreads, and what its contact
         // point holds against the film's pull (as the support check
@@ -618,10 +636,10 @@ fn place(
         let fixed: Vec<(rs_mesh::Vec3, crate::budget::Load)> = chosen
             .iter()
             .map(|c| {
-                let settings = if c.1 == Kind::Overhang {
-                    &opts.settings
-                } else {
-                    island_settings
+                let settings = match (c.1, &opts.steadying) {
+                    (Kind::Overhang, _) => &opts.settings,
+                    (Kind::Steadying, Some(st)) => &st.settings,
+                    _ => island_settings,
                 };
                 (c.0.point, load(c.0.normal, settings))
             })
@@ -686,23 +704,6 @@ fn place(
             "{on_flats} tips under large flat overhangs stand {:.1} mm apart",
             opts.spacing_mm * share
         ));
-    }
-    if let Some(st) = &opts.steadying {
-        let mut n = 0;
-        for c in steadying_candidates(model, st, opts) {
-            if !held(&c, &st.settings)
-                && !kept.any_within(c.point, st.spacing_mm)
-                && !edge(&c)
-                && open(&c)
-            {
-                kept.insert(c.point);
-                chosen.push((c, Kind::Steadying, 0));
-                n += 1;
-            }
-        }
-        if n > 0 {
-            notes.push(format!("{n} ultra-light tips steady steep undersides"));
-        }
     }
     if near_plate > 0 {
         notes.push(format!(
