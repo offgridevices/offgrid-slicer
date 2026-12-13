@@ -270,6 +270,27 @@ check "runs under bash" [ $code = 0 ] && [ "$(version_of "$T/apps-bash")" = 0.0.
 ( SHELL_TO_USE=zsh run good --prefix "$T/apps-zsh" --no-open ); code=$?
 check "runs under zsh" [ $code = 0 ] && [ "$(version_of "$T/apps-zsh")" = 0.0.2 ]
 
+echo
+echo "The Windows one-line installer (site/install.ps1; run on Windows by the Windows workflow)"
+ps1="$root/site/install.ps1"
+mac_releases=$(sed -n 's/^RELEASES="\(.*\)"$/\1/p' "$installer")
+check "it names the same releases as install.sh" grep -qx " *\\\$releases = '$mac_releases'" "$ps1"
+# irm reads a GitHub download without knowing its text encoding: only
+# plain ASCII arrives intact.
+check "it is plain ASCII, so irm | iex reads it intact" sh -c '! LC_ALL=C grep -q "[^ -~	]" "$1"' _ "$ps1"
+check "it has no byte-order mark or Windows line endings" sh -c '[ "$(head -c 1 "$1")" = "#" ] && ! grep -q "$(printf "\r")" "$1"' _ "$ps1"
+check "everything runs from its last line (a cut-short download runs nothing)" sh -c 'tail -n 1 "$1" | grep -q "^Install-OffGridSlicer "' _ "$ps1"
+pub="$T/publish"
+mkdir -p "$pub/scripts" "$pub/site" "$pub/target/dist/download/v9.9.9-1"
+cp "$root/scripts/publish-github.sh" "$pub/scripts/"
+cp "$installer" "$ps1" "$pub/site/"
+echo 9.9.9-1 > "$pub/target/dist/version.txt"
+for f in latest.json manifest.json x.zip x.zip.sha256; do : > "$pub/target/dist/download/v9.9.9-1/$f"; done
+( cd "$pub" && DRY_RUN=1 GITHUB_REPOSITORY=someone/fork sh scripts/publish-github.sh ) > "$T/out.txt" 2>&1; code=$?
+check "a release carries it too, with the release's own address" [ $code = 0 ] && has "publish/install.ps1" \
+  && grep -qx " *\\\$releases = 'https://github.com/someone/fork/releases'" "$pub/target/dist/publish/install.ps1" \
+  && [ "$(grep -vc releases "$pub/target/dist/publish/install.ps1")" = "$(grep -vc releases "$ps1")" ]
+
 if [ "${OFFGRID_SLICER_REAL:-}" = 1 ]; then
   echo
   echo "The real release from target/dist"

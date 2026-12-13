@@ -25,5 +25,11 @@ pub mod sdp;
 mod vt;
 
 pub use decode::DecodedImage;
+
+/// Whether this system can show the live camera: it decodes H.264 only on
+/// macOS for now, so elsewhere (Windows) the camera is not offered.
+pub fn available() -> bool {
+    decode::supported().is_ok()
+}
 pub use error::{Error, Result};
 pub use feed::{CameraFeed, CameraOptions, FeedState, FeedStatus, Frame};

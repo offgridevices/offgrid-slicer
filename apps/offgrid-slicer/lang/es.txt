@@ -1109,6 +1109,7 @@ OffGrid Slicer	OffGrid Slicer
 OffGrid Slicer Library	Biblioteca de OffGrid Slicer
 OffGrid Slicer batch report	Informe de lote de OffGrid Slicer
 OffGrid Slicer did not close normally last time.	OffGrid Slicer no se cerró con normalidad la última vez.
+OffGrid Slicer {} is out, but not for this PC yet	OffGrid Slicer {} ya está disponible, pero aún no para este PC
 OffGrid Slicer: a local, offline slicer for MSLA printers.	OffGrid Slicer: un laminador local y sin conexión para impresoras MSLA.
 Offer the last plates at start	Ofrecer las últimas placas al iniciar
 Offer to reload models when their file changes	Ofrecer recargar los modelos cuando cambie su archivo
@@ -1807,6 +1808,7 @@ The inside that Print settings leave unlit is closed, so resin stays trapped in 
 The kind of file the printer prints from	El tipo de archivo desde el que imprime la impresora
 The largest size an island's part reaches gets the extra tips; with sizing by load, that size's style too.	El tamaño mayor que alcanza la pieza de una isla recibe las puntas extra; al dimensionar según la carga, también su estilo.
 The light cures only where the printer's screen is clear: it shows nothing unless a picture is on it	La luz solo cura donde la pantalla de la impresora es transparente: no muestra nada si no hay una imagen
+The live camera isn't on Windows yet	La cámara en directo aún no está disponible en Windows
 The log folder, in Finder	La carpeta de registros, en Finder
 The model changed during the repair; try again	El modelo cambió durante la reparación; inténtalo de nuevo
 The model is gone	El modelo ya no existe
@@ -1889,6 +1891,7 @@ Tip chamfer	Bisel de la punta
 Tip length	Longitud de la punta
 Tips this short show at most {} mm wide; make them longer	Puntas tan cortas se muestran de {} mm de ancho como máximo; alárgalas
 Title bar	Barra de título
+To update by hand, paste this into PowerShell: {}	Para actualizar a mano, pegue esto en PowerShell: {}
 Too fine for a model this big: raise Precision under More hollowing settings	Demasiado fino para un modelo tan grande: sube Precisión en Más ajustes de vaciado
 Took	Duró
 Took the mask from {}: check it, then Save the printer	Se tomó la máscara de {}: revísela y luego guarde la impresora
@@ -2668,6 +2671,7 @@ could not run curl: {}	no se pudo ejecutar curl: {}
 could not start the installer: {}	no se pudo iniciar el instalador: {}
 it isn't running from its app in a folder	no se está ejecutando desde su app en una carpeta
 it was renamed ({}): name it OffGrid Slicer.app again	se le cambió el nombre ({}): vuelva a llamarla OffGrid Slicer.app
+its folder was renamed ({}): name it OffGrid Slicer again	se le cambió el nombre a su carpeta ({}): vuelva a llamarla OffGrid Slicer
 its installer is missing: download it again from offgridevices.com/slicer	le falta el instalador: descárguela de nuevo desde offgridevices.com/slicer
 no answer from GitHub ({})	sin respuesta de GitHub ({})
 see update-last.log in the log folder	consulte update-last.log en la carpeta de registros

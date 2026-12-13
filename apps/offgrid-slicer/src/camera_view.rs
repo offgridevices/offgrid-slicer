@@ -177,9 +177,26 @@ pub struct CameraView {
     /// A still picture standing in for the stream (tests).
     #[cfg(test)]
     still: Option<(u32, u32)>,
+    /// Behave as on a computer without the live camera (tests).
+    #[cfg(test)]
+    pub pretend_unavailable: bool,
 }
 
+/// What the camera section says where the live camera isn't offered.
+const NOT_HERE: &str = "The live camera isn't on Windows yet";
+
 impl CameraView {
+    /// Whether this computer can show the live camera (not Windows yet:
+    /// it has no H.264 decoder here). Without it the camera's buttons are
+    /// greyed out and the section says so.
+    pub fn available(&self) -> bool {
+        #[cfg(test)]
+        if self.pretend_unavailable {
+            return false;
+        }
+        rs_camera::available()
+    }
+
     fn start(&mut self, ctx: &egui::Context, ip: IpAddr) {
         let repaint = ctx.clone();
         let opts = CameraOptions {
@@ -236,6 +253,14 @@ impl CameraView {
     /// What the camera section shows, for agents: `None` while it is off
     /// and has nothing to report.
     pub fn state(&self) -> Option<serde_json::Value> {
+        if !self.available() {
+            return Some(serde_json::json!({
+                "on": false,
+                "live": false,
+                "available": false,
+                "why": NOT_HERE,
+            }));
+        }
         if !self.wanted && self.failure.is_none() {
             return None;
         }
@@ -302,7 +327,7 @@ impl CameraView {
     /// Switch the camera on, as Start camera does (the Now printing view
     /// does so by itself when a print starts).
     pub fn switch_on(&mut self) {
-        self.wanted = true;
+        self.wanted = self.available();
     }
 
     /// Whether the person (or the Now printing view) wants the camera on.
@@ -393,6 +418,7 @@ impl CameraView {
     }
 
     fn draw_buttons(&mut self, ui: &mut egui::Ui, small: bool) {
+        let can = self.available();
         let (label, icon) = if self.wanted {
             ("Stop camera", Icon::Stop)
         } else {
@@ -401,12 +427,14 @@ impl CameraView {
         let toggle = if small {
             Button::icon_only(icon)
                 .square()
+                .enabled(can)
                 .show(ui)
                 .on_hover_text(tr(label))
                 .accessible_name(tr(label))
         } else {
-            Button::new(label).icon(icon).show(ui)
-        };
+            Button::new(label).icon(icon).enabled(can).show(ui)
+        }
+        .on_disabled_hover_text(tr(NOT_HERE));
         if toggle.clicked() {
             // Starting happens in `update` on the next pass, once any
             // previous feed has finished stopping.
@@ -420,12 +448,14 @@ impl CameraView {
         let turn = if small {
             Button::icon_only(Icon::Rotate)
                 .square()
+                .enabled(can)
                 .show(ui)
                 .on_hover_text(tip)
                 .accessible_name(tr("Turn picture"))
         } else {
             Button::new("Turn picture")
                 .icon(Icon::Rotate)
+                .enabled(can)
                 .show(ui)
                 .on_hover_text(tip)
         };
@@ -437,6 +467,10 @@ impl CameraView {
     /// The feed's line ("Live · 1280x720 · 15.0 fps") and its picture, as
     /// large as fits `max`; what the camera is doing while it has none.
     pub fn picture(&mut self, ui: &mut egui::Ui, max: egui::Vec2) {
+        if !self.available() {
+            ui.label(Text::muted(tr(NOT_HERE)));
+            return;
+        }
         if let Some(line) = self.status_line() {
             ui.label(Text::muted(line));
         }

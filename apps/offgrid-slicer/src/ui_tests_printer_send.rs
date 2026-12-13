@@ -67,25 +67,30 @@ fn the_send_bar_gives_speed_and_time_left_and_the_camera_pauses() {
     assert_eq!(s["seconds_left"], 552);
     assert_eq!(s["text"], bar);
 
-    // Turned on while the file goes, by mouse: the camera waits, and says
-    // why, instead of taking the printer's Wi-Fi.
-    h.click("Start camera");
-    frames(&mut h);
-    assert!(
-        painted(&h, "Camera paused while sending"),
-        "{:?}",
-        h.texts()
-    );
-    assert!(h.has("Stop camera"));
-    let state = h.agent_ok("get_state", json!({}));
-    assert_eq!(state["camera"]["paused_while_sending"], true);
-    assert_eq!(state["camera"]["live"], false);
-    h.picture("send-progress-camera-paused");
+    // Where there is no live camera (Windows, for now) there is nothing
+    // to pause: see without_the_live_camera_the_section_says_so.
+    let camera = h.app.printer_ui.camera.available();
+    if camera {
+        // Turned on while the file goes, by mouse: the camera waits, and says
+        // why, instead of taking the printer's Wi-Fi.
+        h.click("Start camera");
+        frames(&mut h);
+        assert!(
+            painted(&h, "Camera paused while sending"),
+            "{:?}",
+            h.texts()
+        );
+        assert!(h.has("Stop camera"));
+        let state = h.agent_ok("get_state", json!({}));
+        assert_eq!(state["camera"]["paused_while_sending"], true);
+        assert_eq!(state["camera"]["live"], false);
+        h.picture("send-progress-camera-paused");
 
-    // Turned off again, then the send ends (Cancel, by agent click): the
-    // camera stays off, as asked.
-    h.click("Stop camera");
-    frames(&mut h);
+        // Turned off again, then the send ends (Cancel, by agent click): the
+        // camera stays off, as asked.
+        h.click("Stop camera");
+        frames(&mut h);
+    }
     h.agent_ok("click", json!({ "name": "Cancel" }));
     for _ in 0..200 {
         h.step(Vec::new());
@@ -97,7 +102,9 @@ fn the_send_bar_gives_speed_and_time_left_and_the_camera_pauses() {
     assert!(h.app.printer_ui.upload.is_none(), "the send ended");
     let state = h.agent_ok("get_state", json!({}));
     assert!(state["network_printer"]["sending"].is_null());
-    assert!(state["camera"].is_null(), "{}", state["camera"]);
+    if camera {
+        assert!(state["camera"].is_null(), "{}", state["camera"]);
+    }
     assert!(!painted(&h, "Camera paused while sending"));
 }
 
@@ -121,4 +128,31 @@ fn no_speed_until_there_is_enough_to_go_on() {
     if let Some(u) = &h.app.printer_ui.upload {
         u.job.cancel();
     }
+}
+
+/// Where the live camera isn't offered (Windows, for now), the camera's
+/// buttons are greyed out and the section says so plainly, by mouse and
+/// for agents; a click on Start camera turns nothing on.
+#[test]
+fn without_the_live_camera_the_section_says_so() {
+    let mut h = Harness::new();
+    h.app.printer_ui.camera.pretend_unavailable = true;
+    stand_in(&mut h, json!({ "CurrentStatus": [0] }));
+    h.app.screen = Screen::Printer;
+    frames(&mut h);
+    let words = "The live camera isn't on Windows yet";
+    assert!(painted(&h, words), "{:?}", h.texts());
+    h.click("Start camera");
+    frames(&mut h);
+    assert!(!h.app.printer_ui.camera.is_on(), "a greyed-out button");
+    h.app.printer_ui.camera.switch_on();
+    assert!(!h.app.printer_ui.camera.is_on(), "nor by itself");
+    let state = h.agent_ok("get_state", json!({}));
+    assert_eq!(state["camera"]["available"], false);
+    assert_eq!(state["camera"]["why"], words);
+    assert!(
+        h.agent("click", json!({ "name": "Start camera" })).is_err()
+            || !h.app.printer_ui.camera.is_on()
+    );
+    h.picture("camera-not-here");
 }
