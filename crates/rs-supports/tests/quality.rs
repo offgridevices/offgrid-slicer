@@ -66,6 +66,39 @@ fn peel_load_is_the_pull_over_what_the_tips_hold() {
     assert!((q.contact_mm2 - 4.0 * contact).abs() < 1e-9);
 }
 
+/// The film pulls straight down, so a leaning tip takes part of the pull
+/// sideways and bends: four Medium tips holding the 10 × 10 mm slab are
+/// loaded 0.34× standing straight, but leaning 35° (as tips on sloped
+/// undersides do) each is stressed cos 35° + 5.08·sin 35° = 3.7 times as
+/// much, past what it holds.
+#[test]
+fn leaning_tips_hold_less_than_straight_ones() {
+    let slab = cuboid(v(-5.0, -5.0, 5.0), v(5.0, 5.0, 7.0));
+    let corners = [(-3.0, -3.0), (3.0, -3.0), (-3.0, 3.0), (3.0, 3.0)];
+    let lean = 35f64.to_radians();
+    let straight: Vec<_> = corners.iter().map(|&(x, y)| tip_at(x, y, 5.0)).collect();
+    let leaning: Vec<_> = corners
+        .iter()
+        .map(|&(x, y)| ParametricSupport {
+            tip_normal: [lean.sin(), 0.0, -lean.cos()],
+            base: [x + 5.0 * lean.tan(), y, 0.0],
+            ..tip_at(x, y, 5.0)
+        })
+        .collect();
+    let a = check(&slab, &straight);
+    let b = check(&slab, &leaning);
+    assert_eq!(a.overloaded_layers, 0);
+    let factor = lean.cos() + 5.08 * lean.sin();
+    assert!(
+        (b.worst_tip_load.ratio / a.worst_tip_load.ratio - factor).abs() < 0.05 * factor,
+        "{} vs {}",
+        b.worst_tip_load.ratio,
+        a.worst_tip_load.ratio
+    );
+    assert!(b.worst_tip_load.ratio > 1.0 && b.overloaded_layers > 0);
+    assert!(!b.sound());
+}
+
 /// A slab with no supports prints in mid-air: an island left, every
 /// place under it out of reach.
 #[test]

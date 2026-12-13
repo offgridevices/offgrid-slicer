@@ -31,6 +31,7 @@ use rs_scene::{ParametricSupport, SupportSettings};
 
 use crate::BuildOptions;
 use crate::branch::{ParentingOptions, auto_parent};
+use crate::budget::LoadBudget;
 use crate::layers::{Candidate, IslandStart, LayerStack, SpatialHash, sort_low_first, surface_at};
 use crate::place::place_tip;
 use crate::preset::SupportPreset;
@@ -99,6 +100,9 @@ pub struct AutoSupportOptions {
     /// Choose each tip's shape by how much it holds (`None`: `settings`,
     /// or `island_settings` for islands).
     pub sizing: Option<LoadSizing>,
+    /// Count overhang tips against the load they carry (see
+    /// [`LoadBudget`]); `None` spaces tips evenly over every overhang.
+    pub budget: Option<LoadBudget>,
     /// More tips under islands whose part grows heavy (secondary
     /// supports); `None`: the island's own tip only.
     pub secondary: Option<SecondaryOptions>,
@@ -120,10 +124,11 @@ pub struct AutoSupportOptions {
 impl AutoSupportOptions {
     /// Defaults for a preset: light supports sparse, heavy ones dense.
     pub fn for_preset(preset: SupportPreset) -> Self {
-        let (spacing, min_tip, flat_share) = match preset {
-            SupportPreset::Light => (4.0, 1.5, Some(1.5)),
-            SupportPreset::Medium => (3.0, 2.0, Some(5.0 / 3.0)),
-            SupportPreset::Heavy => (2.5, 3.5, Some(2.0)),
+        // Light tips each hold more of the part, heavy ones less.
+        let (spacing, min_tip, flat_share, tip_mm2) = match preset {
+            SupportPreset::Light => (4.0, 1.5, Some(1.5), 24.0),
+            SupportPreset::Medium => (3.0, 2.0, Some(5.0 / 3.0), 18.0),
+            SupportPreset::Heavy => (2.5, 3.5, Some(2.0), 10.0),
         };
         Self {
             settings: preset.settings(),
@@ -144,6 +149,7 @@ impl AutoSupportOptions {
             flat_share,
             brace_above_mm: None,
             sizing: None,
+            budget: Some(LoadBudget::with_tip_mm2(tip_mm2)),
             secondary: None,
             steadying: None,
             held_tips: Vec::new(),
@@ -564,13 +570,55 @@ fn place(
     });
     let share = opts.flat_share.map_or(1.0, |s| s.clamp(0.2, 2.0));
     let mut on_flats = 0;
-    for (k, c) in overhangs.iter().enumerate() {
-        let flat = large.as_ref().is_some_and(|l| l[k]);
-        let r = opts.spacing_mm / c.down.max(0.5) * if flat { share } else { 1.0 };
-        if !kept.any_within(c.point, r) && open(c) {
-            kept.insert(c.point);
-            chosen.push((*c, Kind::Overhang, 0));
-            on_flats += usize::from(flat);
+    let flat_at = |k: usize| large.as_ref().is_some_and(|l| l[k]);
+    let spacing_at = |k: usize, c: &Candidate| {
+        opts.spacing_mm / c.down.max(0.5) * if flat_at(k) { share } else { 1.0 }
+    };
+    if let Some(budget) = &opts.budget {
+        // A tip leaning off vertical carries less (the film's straight
+        // pull bends it); tips placed by hand count as straight.
+        let carry = |n: rs_mesh::Vec3, settings: &SupportSettings| {
+            budget.tip_mm2 / crate::quality::bending_share_at(n, settings)
+        };
+        let fixed: Vec<(rs_mesh::Vec3, f64)> = chosen
+            .iter()
+            .map(|c| {
+                let settings = if c.1 == Kind::Overhang {
+                    &opts.settings
+                } else {
+                    island_settings
+                };
+                (c.0.point, carry(c.0.normal, settings))
+            })
+            .chain(
+                opts.held_tips
+                    .iter()
+                    .map(|&[x, y, z]| (rs_mesh::Vec3::new(x, y, z), budget.tip_mm2)),
+            )
+            .collect();
+        let picked = crate::budget::choose(
+            model,
+            budget,
+            &fixed,
+            &overhangs,
+            &|c: &Candidate| carry(c.normal, &opts.settings),
+            &spacing_at,
+            opts.min_tip_spacing_mm,
+            &mut open,
+            &mut kept,
+            &stop,
+        );
+        for k in picked {
+            chosen.push((overhangs[k], Kind::Overhang, 0));
+            on_flats += usize::from(flat_at(k));
+        }
+    } else {
+        for (k, c) in overhangs.iter().enumerate() {
+            if !kept.any_within(c.point, spacing_at(k, c)) && open(c) {
+                kept.insert(c.point);
+                chosen.push((*c, Kind::Overhang, 0));
+                on_flats += usize::from(flat_at(k));
+            }
         }
     }
     if on_flats > 0 && share != 1.0 {
@@ -1297,6 +1345,51 @@ mod tests {
     fn run(model: &Mesh, opts: &AutoSupportOptions) -> AutoSupportResult {
         let bvh = Bvh::build(model);
         auto_supports(model, &bvh, None, opts, &|_| {}, &AtomicBool::new(false)).unwrap()
+    }
+
+    /// A thin plate tilted up from the plate grows a narrow band of new
+    /// area each layer, held by the layers already cured: counting tips by
+    /// the load they carry gives it far fewer than spacing them evenly over
+    /// its whole underside, and leaves nothing in mid-air or out of reach.
+    /// A flat roof, which no layer below reaches, keeps its spacing.
+    #[test]
+    fn tilted_plate_gets_tips_by_load_not_by_area() {
+        let medium = AutoSupportOptions::for_preset(SupportPreset::Medium);
+        let even = AutoSupportOptions {
+            budget: None,
+            ..medium.clone()
+        };
+        for deg in [0.0, 15.0, 30.0, 45.0] {
+            let mut m = cuboid(Vec3::new(-25.0, -5.0, -1.0), Vec3::new(25.0, 5.0, 1.0));
+            m.transform(&rs_mesh::Mat4::rotation(Vec3::Y, f64::to_radians(deg)));
+            let b = m.bounds();
+            m.transform(&rs_mesh::Mat4::translation(Vec3::new(
+                0.0,
+                0.0,
+                5.0 - b.min.z,
+            )));
+            let bvh = Bvh::build(&m);
+            let by_load = run(&m, &medium).supports.len();
+            let spread = run(&m, &even).supports.len();
+            if deg == 0.0 {
+                assert_eq!(by_load, spread, "a flat roof keeps its spacing");
+            } else {
+                assert!(
+                    2 * by_load <= spread && by_load <= 18,
+                    "{deg}°: {by_load} tips by load, {spread} spread evenly"
+                );
+            }
+            let check = crate::QualityOptions::for_auto(medium.clone());
+            let placed = run(&m, &medium).supports;
+            let q = crate::assess(&m, &bvh, &placed, &crate::BuildOptions::default(), &check);
+            assert!(
+                q.islands_left == 0 && q.uncovered.is_empty() && q.overloaded_layers == 0,
+                "{deg}°: {} left, {} out of reach, {} overloaded",
+                q.islands_left,
+                q.uncovered.len(),
+                q.overloaded_layers
+            );
+        }
     }
 
     /// A slab pushed through a block, as models built from overlapping

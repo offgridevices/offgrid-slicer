@@ -1442,10 +1442,8 @@ mod tests {
         h.click("1  Prepare");
         h.click("More automatic settings");
         h.click("Support overhangs");
-        // Without the extra and steadying tips, which are on by default and
-        // have their own sizes.
-        h.click("More tips under heavy islands");
-        h.click("Steadying tips on steep undersides");
+        // The extra and steadying tips (with their own sizes) are off by
+        // default.
         h.click("Island supports Heavy");
         let a = &h.app.supports.auto;
         assert!(!a.overhangs && !a.secondary && !a.steadying);
@@ -1597,10 +1595,7 @@ mod tests {
         h.add_mesh(m);
         h.click("1  Prepare");
         h.click("More automatic settings");
-        // Both are on by default: off first, to compare.
-        assert!(h.app.supports.auto.secondary && h.app.supports.auto.steadying);
-        h.click("More tips under heavy islands");
-        h.click("Steadying tips on steep undersides");
+        // Both are off by default.
         assert!(!h.app.supports.auto.secondary && !h.app.supports.auto.steadying);
         h.click("Selected model");
         h.settle();
