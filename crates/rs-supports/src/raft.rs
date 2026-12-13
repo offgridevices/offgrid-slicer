@@ -573,35 +573,74 @@ fn footprint_cells(
 }
 
 /// The `vectorielWall` raft, or `vectoriel` (the slab alone, flaring
-/// toward the plate).
+/// toward the plate): one raft under each group of footprint whose rafts
+/// would not touch (see [`outline_parts`]).
 fn outline(input: &RaftInput<'_>, local: &Mat4, shape: RaftShape) -> Result<Mesh, RaftError> {
-    Ok(wall_mesh(&outline_rings(input, local, shape)?))
+    let mut mesh = Mesh::default();
+    for rings in outline_parts(input, local, shape)? {
+        mesh.append(&wall_mesh(&rings));
+    }
+    Ok(mesh)
 }
 
-/// The rings [`outline`] closes into a solid, bottom first.
-fn outline_rings(
+/// The rings of each separate raft [`outline`] closes into a solid, bottom
+/// first. Parts of the footprint (separate bodies of one model, or feet
+/// standing apart) whose rafts would stay apart get a raft each, wrapped
+/// in a hull of their own: one hull spanning them would cover the plate
+/// between them, and every square millimetre of raft is peeled off the vat
+/// film each layer it prints for nothing.
+fn outline_parts(
     input: &RaftInput<'_>,
     local: &Mat4,
     shape: RaftShape,
-) -> Result<Vec<Vec<Vec3>>, RaftError> {
+) -> Result<Vec<Vec<Vec<Vec3>>>, RaftError> {
     let s = input.settings;
     let precision = (s.precision / 5.0).max(0.1);
     let (filled, n) = footprint_cells(input, local, precision)?;
+    // Two parts share a raft when theirs would touch: each reaches past
+    // its outline by the flare (and by the scale), with a little room.
+    let reach = s.size * s.angle / 100.0 + (s.scale / 100.0 - 1.0).max(0.0) * precision;
+    let apart = ((reach.max(0.0) + PARTS_APART_MM / 2.0) / precision).ceil() as usize;
+    let mut parts = Vec::new();
+    for (cells, side, x0, y0) in footprint_groups(&filled, n, apart) {
+        if let Some(rings) = part_rings(input, &cells, side, (x0, y0), n, precision, shape) {
+            parts.push(rings);
+        }
+    }
+    if parts.is_empty() {
+        return Err(RaftError::EmptyFootprint);
+    }
+    Ok(parts)
+}
+
+/// Gap kept between two separate rafts at their widest, mm.
+const PARTS_APART_MM: f64 = 1.0;
+
+/// The rings of one part's raft, its cells cut out of the full `n × n`
+/// grid as a `side × side` square from cell `(x0, y0)`.
+fn part_rings(
+    input: &RaftInput<'_>,
+    cells: &[bool],
+    side: usize,
+    (x0, y0): (usize, usize),
+    n: usize,
+    precision: f64,
+    shape: RaftShape,
+) -> Option<Vec<Vec<Vec3>>> {
+    let s = input.settings;
     let c = n as f64 / 2.0;
     // The concavity is in cells: `concavity` per millimetre (twice for
     // the hull).
     let concavity = s.concavity.max(1.0) / precision;
-    let points = crate::trace::outline_points(&filled, n, concavity);
+    let points = crate::trace::outline_points(cells, side, concavity);
     let hull = crate::hull::concave_hull(&points, concavity * 2.0);
     if hull.len() < 3 {
-        return Err(RaftError::EmptyFootprint);
+        return None;
     }
     // Grid units to the raft frame (scaled by the nominal precision, not
     // the rendered cell size).
-    let mut outline: Vec<(f64, f64)> = hull
-        .iter()
-        .map(|&(x, y)| (x - c + TRACE_SHIFT.0, y - c + TRACE_SHIFT.1))
-        .collect();
+    let (ox, oy) = (x0 as f64 - c + TRACE_SHIFT.0, y0 as f64 - c + TRACE_SHIFT.1);
+    let mut outline: Vec<(f64, f64)> = hull.iter().map(|&(x, y)| (x + ox, y + oy)).collect();
     if signed_area(&outline) > 0.0 {
         outline.reverse(); // clockwise, for extruding
     }
@@ -615,7 +654,7 @@ fn outline_rings(
             outline.pop();
         }
         if outline.len() < 3 {
-            return Err(RaftError::EmptyFootprint);
+            return None;
         }
     }
     let flare = s.size * s.angle / 100.0 / precision;
@@ -630,16 +669,129 @@ fn outline_rings(
             .collect()
     };
     if shape == RaftShape::Outline {
-        return Ok(vec![ring(flare, 0.0), ring(0.0, s.size)]);
+        return Some(vec![ring(flare, 0.0), ring(0.0, s.size)]);
     }
     let rim = s.wall / precision;
     let top = s.size + s.extra_wall;
-    Ok(vec![
+    Some(vec![
         ring(0.0, 0.0),
         ring(flare, top),
         ring(flare - rim, top),
         ring(0.0, s.size),
     ])
+}
+
+/// The filled cells of an `n × n` grid split into groups lying more than
+/// `2 · apart` cells from each other (closer cells join one group), each
+/// as `(cells, side, x0, y0)`: a `side × side` square cut from cell
+/// `(x0, y0)` holding only that group's filled cells, one empty cell
+/// round it. Groups come in order of their first cell (row by row).
+fn footprint_groups(
+    filled: &[bool],
+    n: usize,
+    apart: usize,
+) -> Vec<(Vec<bool>, usize, usize, usize)> {
+    // Grow every filled cell into a square `apart` cells each way; groups
+    // are the connected regions of what that covers.
+    let grow_rows = |src: &[bool]| -> Vec<bool> {
+        let mut out = vec![false; n * n];
+        for j in 0..n {
+            let row = &src[j * n..(j + 1) * n];
+            // Cells within `apart` of a filled one along the row.
+            let mut last: Option<usize> = None;
+            for i in 0..n {
+                if row[i] {
+                    last = Some(i);
+                }
+                if last.is_some_and(|l| i - l <= apart) {
+                    out[j * n + i] = true;
+                }
+            }
+            let mut next: Option<usize> = None;
+            for i in (0..n).rev() {
+                if row[i] {
+                    next = Some(i);
+                }
+                if next.is_some_and(|l| l - i <= apart) {
+                    out[j * n + i] = true;
+                }
+            }
+        }
+        out
+    };
+    let transpose = |src: &[bool]| -> Vec<bool> {
+        let mut out = vec![false; n * n];
+        for j in 0..n {
+            for i in 0..n {
+                out[i * n + j] = src[j * n + i];
+            }
+        }
+        out
+    };
+    let grown = transpose(&grow_rows(&transpose(&grow_rows(filled))));
+    // Label the grown regions (4-neighbours; the squares overlap anyway).
+    let mut label = vec![u32::MAX; n * n];
+    let mut groups = Vec::new();
+    let mut stack = Vec::new();
+    for start in 0..n * n {
+        if !grown[start] || label[start] != u32::MAX {
+            continue;
+        }
+        let id = groups.len() as u32;
+        let (mut lo, mut hi) = ((n, n), (0, 0));
+        let mut any = false;
+        label[start] = id;
+        stack.push(start);
+        while let Some(k) = stack.pop() {
+            let (i, j) = (k % n, k / n);
+            if filled[k] {
+                any = true;
+                lo = (lo.0.min(i), lo.1.min(j));
+                hi = (hi.0.max(i), hi.1.max(j));
+            }
+            let mut visit = |q: usize| {
+                if grown[q] && label[q] == u32::MAX {
+                    label[q] = id;
+                    stack.push(q);
+                }
+            };
+            if i > 0 {
+                visit(k - 1);
+            }
+            if i + 1 < n {
+                visit(k + 1);
+            }
+            if j > 0 {
+                visit(k - n);
+            }
+            if j + 1 < n {
+                visit(k + n);
+            }
+        }
+        groups.push(any.then_some((lo, hi)));
+    }
+    groups
+        .iter()
+        .enumerate()
+        .filter_map(|(id, b)| {
+            let (lo, hi) = (*b)?;
+            // One empty cell round the group, as the full grid has at
+            // its edge (cells past the grid stay empty).
+            let x0 = lo.0.saturating_sub(1);
+            let y0 = lo.1.saturating_sub(1);
+            let side = (hi.0 - x0 + 2).max(hi.1 - y0 + 2);
+            let mut cells = vec![false; side * side];
+            for y in 0..side {
+                for x in 0..side {
+                    let (i, j) = (x0 + x, y0 + y);
+                    if i < n && j < n && filled[j * n + i] && label[j * n + i] == id as u32 {
+                        cells[y * side + x] = true;
+                    }
+                }
+            }
+            Some((cells, side, x0, y0))
+        })
+        .collect()
 }
 
 /// Where the traced outline sits relative to cell corners, in cells (trace
@@ -1085,6 +1237,81 @@ mod tests {
         assert!(v > 20.0 * 10.0 && v < 26.0 * 16.0, "{v}");
     }
 
+    /// Plate area a raft covers: its bottom lid.
+    fn plate_area(raft: &Mesh) -> f64 {
+        raft.triangles
+            .iter()
+            .map(|t| t.map(|i| Vec3::from_f32(raft.positions[i as usize])))
+            .filter(|p| p.iter().all(|q| q.z.abs() < 1e-4))
+            .map(|[a, b, c]| -(b - a).cross(c - a).z / 2.0)
+            .sum()
+    }
+
+    #[test]
+    fn separate_parts_get_separate_rafts() {
+        // One model made of two bodies 30 mm apart, lifted on supports, as
+        // two parts loaded from one file are.
+        // (Centred on the raft's origin, as a model is on its own.)
+        let mut model = cuboid(Vec3::new(-45.0, -5.0, 5.0), Vec3::new(-15.0, 5.0, 8.0));
+        model.append(&cuboid(
+            Vec3::new(15.0, -5.0, 5.0),
+            Vec3::new(45.0, 5.0, 8.0),
+        ));
+        // A foot just past one body's edge, and one standing well apart.
+        let feet = [
+            (Vec3::new(-47.0, 0.0, 0.0), 2.0),
+            (Vec3::new(0.0, 25.0, 0.0), 2.0),
+        ];
+        for shape in [RaftShape::Wall, RaftShape::Outline] {
+            let f = shape.defaults();
+            let input = RaftInput {
+                settings: &f,
+                model: &model,
+                frame: Mat4::IDENTITY,
+                plate_size: [200.0, 120.0],
+                feet: &feet,
+            };
+            let raft = build_raft(&input).unwrap();
+            closed(&raft);
+            let parts = rs_mesh::split_parts(&raft);
+            // Each body with the foot beside it, and the lone foot.
+            assert_eq!(parts.len(), 3, "{shape:?}");
+            let mut areas: Vec<f64> = parts.iter().map(plate_area).collect();
+            areas.sort_by(f64::total_cmp);
+            // The foot's pad: about its disc (grown by the flare for the
+            // slab-only shape, which flares toward the plate).
+            assert!(areas[0] > 10.0 && areas[0] < 70.0, "{shape:?} {areas:?}");
+            // Each body: 30 × 10 mm² (and the foot beside one), up to
+            // (30 + 4) × (10 + 4) with the flare; not the plate between.
+            for a in &areas[1..] {
+                assert!(*a > 290.0 && *a < 520.0, "{shape:?} {areas:?}");
+            }
+            let total: f64 = areas.iter().sum();
+            assert!(total < 1100.0, "{shape:?} {total}");
+        }
+    }
+
+    #[test]
+    fn parts_whose_rafts_would_touch_share_one() {
+        // Two bodies 3 mm apart: their 2 mm flares would overlap.
+        let mut model = cuboid(Vec3::new(-20.0, -5.0, 5.0), Vec3::new(-1.5, 5.0, 8.0));
+        model.append(&cuboid(
+            Vec3::new(1.5, -5.0, 5.0),
+            Vec3::new(20.0, 5.0, 8.0),
+        ));
+        let f = RaftShape::Wall.defaults();
+        let input = RaftInput {
+            settings: &f,
+            model: &model,
+            frame: Mat4::IDENTITY,
+            plate_size: [200.0, 120.0],
+            feet: &[],
+        };
+        let raft = build_raft(&input).unwrap();
+        closed(&raft);
+        assert_eq!(rs_mesh::split_parts(&raft).len(), 1);
+    }
+
     /// The raft's flat top and bottom each cover the outline once: every
     /// triangle lying flat at `z` faces outward (up on the top, down on
     /// the bottom), so none overlaps another the wrong way round. A
@@ -1387,7 +1614,9 @@ mod tests {
                             plate_size: [200.0, 120.0],
                             feet: &[],
                         };
-                        let rings = outline_rings(&input, &Mat4::IDENTITY, shape).unwrap();
+                        let mut parts = outline_parts(&input, &Mat4::IDENTITY, shape).unwrap();
+                        assert_eq!(parts.len(), 1, "{what}");
+                        let rings = parts.remove(0);
                         // The ring the others are moved from.
                         let outline = if shape == RaftShape::Wall {
                             &rings[0]
