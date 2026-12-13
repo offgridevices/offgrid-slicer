@@ -131,7 +131,13 @@ pub(crate) fn run_trial(
     // estimate of the cup area.
     let (cups, cup_area_mm2) = suction_cups(&placed).unwrap_or((0, metrics.suction_cup_area_mm2));
     let mut t = Trial {
-        supports: r.supports.len(),
+        // Tips, not braces: a brace is a thin rod between two supports,
+        // its cost in the resin it takes.
+        supports: r
+            .supports
+            .iter()
+            .filter(|s| s.parent_tip_id.is_none())
+            .count(),
         on_model: r.supports.iter().filter(|s| s.stands_on_model()).count(),
         unsupported,
         resin_mm3,
