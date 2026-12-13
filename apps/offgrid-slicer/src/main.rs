@@ -3,8 +3,11 @@
 // Windows: a window program, so no console window opens beside it. Its
 // standard input and output still work when a program hands it pipes, as
 // AI apps do for `offgrid-slicer mcp`. Debug builds keep the console for
-// their messages.
-#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+// their messages, and so do test builds (CI runs them on the release build).
+#![cfg_attr(
+    all(windows, not(debug_assertions), not(test)),
+    windows_subsystem = "windows"
+)]
 
 mod add_shape;
 mod agent;

@@ -1,7 +1,9 @@
-# Remove OffGrid Slicer from Windows: what scripts\install-windows.ps1 put
-# there, and nothing else. Your settings, profiles and logs stay, unless
-# you add -RemoveSettings.
+# Remove OffGrid Slicer from Windows: what scripts\install-windows.ps1 or
+# the one-line installer put there, and nothing else. Your settings,
+# profiles and logs stay, unless you add -RemoveSettings.
 # Usage (Command Prompt, in this folder): make uninstall
+# The downloaded app carries a copy as uninstall.ps1, which Settings > Apps
+# > Installed apps runs; it removes the folder it is in.
 
 param([switch]$RemoveSettings)
 
@@ -12,6 +14,11 @@ $appName = 'OffGrid Slicer'
 $destDir = $env:OFFGRID_SLICER_APPS_DIR
 if (-not $destDir) { $destDir = Join-Path $env:LOCALAPPDATA 'Programs' }
 $dest = Join-Path $destDir $appName
+# Run as the installed app's own uninstall.ps1: remove that copy.
+if ((Split-Path -Leaf $PSScriptRoot) -eq $appName -and (Test-Path (Join-Path $PSScriptRoot 'offgrid-slicer.exe'))) {
+    $dest = $PSScriptRoot
+    Set-Location ([System.IO.Path]::GetTempPath())
+}
 $destExe = Join-Path $dest 'offgrid-slicer.exe'
 
 $running = @(Get-Process -Name 'offgrid-slicer' -ErrorAction SilentlyContinue |
@@ -30,6 +37,8 @@ function Gone([string]$path, [string]$what) {
 
 Gone $dest "the app ($dest)"
 Gone "$dest.new" 'a half-finished install'
+Gone "$dest.old" 'an old copy left by an update'
+Gone 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OffGridSlicer' 'its entry in Installed apps'
 Gone (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\$appName.lnk") 'the Start menu entry'
 Gone (Join-Path ([Environment]::GetFolderPath('Desktop')) "$appName.lnk") 'the desktop shortcut'
 

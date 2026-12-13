@@ -264,11 +264,18 @@ fn now_printing_follows_a_scripted_print() {
     assert!(painted(&h, "Homing"));
     assert!(painted(&h, "Recording time-lapse"));
     assert!(!h.has("3-D view"), "the view takes the 3-D view's place");
-    assert!(
-        h.app.printer_ui.camera.is_on(),
-        "the camera starts by itself"
-    );
-    assert!(h.has("Stop camera"));
+    // Where there is no live camera (Windows, for now) it says so instead.
+    let camera = h.app.printer_ui.camera.available();
+    if camera {
+        assert!(
+            h.app.printer_ui.camera.is_on(),
+            "the camera starts by itself"
+        );
+        assert!(h.has("Stop camera"));
+    } else {
+        assert!(!h.app.printer_ui.camera.is_on());
+        assert!(painted(&h, "The live camera isn't on Windows yet"));
+    }
 
     expose_to(&mut h, &fake, 100);
     assert!(painted(&h, "Exposing"));
@@ -278,7 +285,9 @@ fn now_printing_follows_a_scripted_print() {
     assert!(painted(&h, &crate::theme::duration(2700.0)), "time left");
 
     // Stop camera keeps it off for the rest of the print.
-    h.click("Stop camera");
+    if camera {
+        h.click("Stop camera");
+    }
     expose_to(&mut h, &fake, 101);
     assert!(!h.app.printer_ui.camera.is_on());
     assert!(h.has("Start camera"));

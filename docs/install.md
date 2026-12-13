@@ -168,8 +168,11 @@ in there too once it is chosen.
   "from the internet". A download from the button gets Apple's warning,
   and the website's page says how to open it anyway. An Apple Developer ID
   ($99/year) plus notarization later changes only `make release`.
-- **Windows.** The website says "coming soon". Windows type-checks from the
-  Mac, but the app has never been built or run on Windows.
+- **Windows.** The website says "coming soon". The app builds and runs on
+  Windows and is tested there by CI (`.github/workflows/windows.yml`), with
+  a zip and a one-line installer ready (`scripts/install-release.ps1`, the
+  proposal for `site/install.ps1`); publishing them waits for a decision.
+  See [windows.md](windows.md).
 - **Before the repository goes public:** a licence for the app, and a
   licence check of the libraries it uses.
 - **Old releases** pile up on the Releases page (one per merge). Clearing

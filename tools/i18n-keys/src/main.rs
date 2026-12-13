@@ -112,7 +112,7 @@ fn main() -> ExitCode {
     let count = text.lines().count();
     if check {
         let current = fs::read_to_string(&out).unwrap_or_default();
-        if current == text {
+        if unix_lines(&current) == text {
             println!("{OUT} is up to date ({count} labels)");
             return ExitCode::SUCCESS;
         }
@@ -147,8 +147,16 @@ fn keys_file(root: &Path) -> Result<String, String> {
         .collect())
 }
 
+/// A file's text with Windows line endings read as plain ones, as the Rust
+/// compiler reads them (git may check text out with them on Windows).
 fn read(path: &Path) -> Result<String, String> {
-    fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
+    fs::read_to_string(path)
+        .map(|t| unix_lines(&t))
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))
+}
+
+fn unix_lines(text: &str) -> String {
+    text.replace("\r\n", "\n")
 }
 
 /// Every `.rs` file under `dir`, sorted, hidden folders and files left out.
@@ -707,9 +715,15 @@ mod tests {
         let fresh = keys_file(&root).expect("labels listed");
         let current = fs::read_to_string(root.join(OUT)).expect("keys.txt read");
         assert!(
-            current == fresh,
+            unix_lines(&current) == fresh,
             "{OUT} is out of date: run `cargo run -p i18n-keys`"
         );
+    }
+
+    /// On Windows git may check files out with Windows line endings.
+    #[test]
+    fn windows_line_endings_read_as_plain() {
+        assert_eq!(unix_lines("a\r\nb\n\r\n"), "a\nb\n\n");
     }
 
     fn chars(s: &str) -> Vec<char> {
