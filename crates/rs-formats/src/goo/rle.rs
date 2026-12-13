@@ -12,12 +12,14 @@
 //!   then `L` bytes holding `length >> 4` big-endian. `L` is always minimal.
 //! * `10` difference from the previous run's value: bits 3–0 = |Δ| (1–15),
 //!   bit 5 set when Δ is negative, bit 4 set when a 1-byte run length (2–255)
-//!   follows; otherwise the run is 1 pixel. Δ is applied modulo 256.
+//!   follows; otherwise the run is 1 pixel.
 //!
 //! A grey run is written as a difference chunk when it is at most 255 pixels
-//! long and its value differs from the previous run's value by at most 15
-//! (difference taken modulo 256 as a signed byte). The first run never uses a
-//! difference chunk. The "PRZ" variant never uses difference chunks.
+//! long and its value differs from the previous run's value by at most 15 as
+//! plain integers (so 0 → 243 is a +243 step and gets a grey chunk, never a
+//! −13 that only works if the reader wraps around 256). The first run never
+//! uses a difference chunk. The "PRZ" variant never uses difference chunks.
+//! The decoder still accepts wrapped differences written by other software.
 
 /// First byte of every encoded layer.
 pub const LAYER_MAGIC: u8 = 0x55;
@@ -86,8 +88,9 @@ fn write_run(out: &mut Vec<u8>, mut n: u64, v: u8, prev: Option<u8>, options: En
             }
         }
         _ => {
-            // Signed difference to the previous run's value, modulo 256.
-            let diff = prev.map(|p| v.wrapping_sub(p) as i8);
+            // Plain integer step from the previous run's value; a step that
+            // only fits after wrapping around 256 is not a difference.
+            let diff = prev.map(|p| i16::from(v) - i16::from(p));
             let first = n.min(u64::from(MAX_RUN)) as u32;
             match diff {
                 Some(d) if n <= 255 && d != 0 && (-15..=15).contains(&d) => {
@@ -132,9 +135,10 @@ fn write_length_chunk(out: &mut Vec<u8>, kind: u8, grey: Option<u8>, n: u32) {
     out.truncate(len + k + extra);
 }
 
-fn write_diff_chunk(out: &mut Vec<u8>, d: i8, n: u32) {
+fn write_diff_chunk(out: &mut Vec<u8>, d: i16, n: u32) {
     debug_assert!((1..=255).contains(&n));
-    let mut header = 0x80 | d.unsigned_abs();
+    debug_assert!(d != 0 && (-15..=15).contains(&d));
+    let mut header = 0x80 | d.unsigned_abs() as u8;
     if d < 0 {
         header |= 0x20;
     }
@@ -392,12 +396,57 @@ mod tests {
     }
 
     #[test]
-    fn diff_wraps_modulo_256() {
-        // 250 → 5 is Δ = +11 modulo 256.
-        let r = [250u8, 5u8];
+    fn diff_chunks_never_wrap_around_256() {
+        // 250 → 5 and 5 → 250 are far apart as integers: grey chunks, not ±11.
+        let r = [250u8, 5u8, 250u8];
         let enc = encode(&r, EncodeOptions::default());
-        assert_eq!(&enc.data[1..enc.data.len() - 1], &[0x41, 250, 0x8B]);
-        assert_eq!(decode(&enc.data, 2).unwrap(), r);
+        assert_eq!(
+            &enc.data[1..enc.data.len() - 1],
+            &[0x41, 250, 0x41, 5, 0x41, 250]
+        );
+        assert_eq!(decode(&enc.data, 3).unwrap(), r);
+        // Black → 243 (the edge of an anti-aliased part) is a +243 step.
+        let r = [0u8, 0, 243, 255, 250];
+        let enc = encode(&r, EncodeOptions::default());
+        assert_eq!(
+            &enc.data[1..enc.data.len() - 1],
+            &[0x02, 0x41, 243, 0xC1, 0xA5]
+        );
+        assert_eq!(decode(&enc.data, r.len()).unwrap(), r);
+    }
+
+    #[test]
+    fn every_diff_chunk_is_a_plain_step() {
+        // Every pair of different values, one pixel each: when the second
+        // run is written as a one-byte difference chunk, the step it holds
+        // must take the first value to the second without wrapping.
+        for a in 0..=255u8 {
+            for b in (0..=255u8).filter(|&b| b != a) {
+                let enc = encode(&[a, b], EncodeOptions::default());
+                let body = &enc.data[1..enc.data.len() - 1];
+                let first_len = if a == 0 || a == 255 { 1 } else { 2 };
+                if body.len() == first_len + 1 && body[first_len] >> 6 == 0b10 {
+                    let h = body[first_len];
+                    let mag = i16::from(h & 0x0F);
+                    let d = if h & 0x20 != 0 { -mag } else { mag };
+                    assert_eq!(i16::from(a) + d, i16::from(b), "{a} → {b} written as {d}");
+                } else {
+                    assert!((i16::from(b) - i16::from(a)).abs() > 15 || b == 0 || b == 255);
+                }
+                assert_eq!(decode(&enc.data, 2).unwrap(), [a, b]);
+            }
+        }
+    }
+
+    #[test]
+    fn decoder_still_reads_wrapped_diffs() {
+        // Files written elsewhere may wrap: 250 then Δ +11 means 5.
+        let body = [0x41u8, 250, 0x8B];
+        let sum = body.iter().fold(0u8, |a, &b| a.wrapping_add(b));
+        let mut data = vec![LAYER_MAGIC];
+        data.extend_from_slice(&body);
+        data.push(!sum);
+        assert_eq!(decode(&data, 2).unwrap(), [250, 5]);
     }
 
     #[test]
