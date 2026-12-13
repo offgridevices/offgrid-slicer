@@ -78,6 +78,8 @@ rustix = { version = "=1.1.6", default-features = false }
 # Windows' own functions for USB serial ports, removable drives, keeping the
 # computer awake and the time zone (rs-windows, Windows only). Microsoft's
 # bindings; already part of the windowing library on Windows at this version.
+# Windows only, at build time: puts the icon and version into the .exe.
+embed-resource = "=3.0.12"
 windows-sys = { version = "=0.61.2", default-features = false, features = ["Win32_Foundation", "Win32_Devices_Communication", "Win32_Storage_FileSystem", "Win32_System_Power", "Win32_System_Registry", "Win32_System_Time"] }
 objc2-video-toolbox = { version = "=0.3.2", default-features = false, features = ["std", "VTDecompressionProperties", "VTDecompressionSession", "VTErrors", "VTSession", "objc2-core-media", "objc2-core-video"] }
 

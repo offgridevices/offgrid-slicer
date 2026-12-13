@@ -1,6 +1,8 @@
 //! The typeface words are set in, and loading it: the Mac's own SF Pro,
-//! else its Helvetica Neue, else the bundled Archivo (`Typeface`). The
-//! Mac's fonts are read where macOS keeps them, never copied or bundled.
+//! else its Helvetica Neue; on Windows its own Segoe UI Variable (Windows
+//! 11), else Segoe UI (Windows 10); else the bundled Archivo
+//! (`Typeface`). The system's fonts are read where it keeps them, never
+//! copied or bundled.
 //! The families the theme sets words in (`theme::semibold` and the rest)
 //! are filled here. Nothing in this file is shown as wording: its strings
 //! are font names, file names and reasons for the log, so the label scan
@@ -43,6 +45,10 @@ pub enum Typeface {
     SfPro,
     /// The Mac's Helvetica Neue (`HelveticaNeue.ttc`).
     HelveticaNeue,
+    /// Windows 11's system font (`SegUIVar.ttf`).
+    SegoeUiVariable,
+    /// Windows 10's system font (`segoeui.ttf`, `seguisb.ttf`).
+    SegoeUi,
     /// The brand's Archivo, bundled with the app.
     Archivo,
     /// egui's own font.
@@ -55,14 +61,40 @@ impl Typeface {
         match self {
             Self::SfPro => "SF Pro",
             Self::HelveticaNeue => "Helvetica Neue",
+            Self::SegoeUiVariable => "Segoe UI Variable",
+            Self::SegoeUi => "Segoe UI",
             Self::Archivo => "Archivo",
             Self::Builtin => "egui",
         }
     }
 }
 
-/// Where macOS keeps its own fonts.
-pub const SYSTEM_FONTS: &str = "/System/Library/Fonts";
+/// Where the system keeps its own fonts: macOS in /System/Library/Fonts,
+/// Windows in its Fonts folder.
+pub fn system_fonts() -> std::path::PathBuf {
+    if cfg!(windows) {
+        rs_core::profiles::env_dir("SystemRoot")
+            .unwrap_or_else(|| r"C:\Windows".into())
+            .join("Fonts")
+    } else {
+        "/System/Library/Fonts".into()
+    }
+}
+
+/// The system's typefaces, in the order they are tried.
+fn system_typefaces() -> [(Typeface, ReadFaces); 2] {
+    if cfg!(windows) {
+        [
+            (Typeface::SegoeUiVariable, segoe_ui_variable),
+            (Typeface::SegoeUi, segoe_ui),
+        ]
+    } else {
+        [
+            (Typeface::SfPro, sf_pro),
+            (Typeface::HelveticaNeue, helvetica_neue),
+        ]
+    }
+}
 
 fn typeface_id() -> egui::Id {
     egui::Id::unique("theme typeface")
@@ -116,13 +148,7 @@ pub fn install_brand_fonts(ctx: &egui::Context) {
 /// the eye (never for a golden picture: see [`install_brand_fonts`]).
 #[cfg(test)]
 pub fn install_system_fonts(ctx: &egui::Context) {
-    set_fonts(
-        ctx,
-        fonts(
-            Some(&repo_fonts()),
-            Some(std::path::Path::new(SYSTEM_FONTS)),
-        ),
-    );
+    set_fonts(ctx, fonts(Some(&repo_fonts()), Some(&system_fonts())));
 }
 
 /// The weights words are set in: (font key, family, weight).
@@ -180,19 +206,49 @@ type ReadFaces = fn(&std::path::Path) -> Result<Faces, String>;
 /// SF Pro: one variable font, at the weights words take and the optical
 /// size of text (its smallest).
 fn sf_pro(dir: &std::path::Path) -> Result<Faces, String> {
+    variable_font(dir, "SFNS.ttf", None)
+}
+
+/// Segoe UI Variable: one variable font, at the weights words take and
+/// its "Text" optical size (10.5), the one Windows sets its own words in.
+fn segoe_ui_variable(dir: &std::path::Path) -> Result<Faces, String> {
+    variable_font(dir, "SegUIVar.ttf", Some(10.5))
+}
+
+/// Segoe UI: its regular face for words and values, its semibold for
+/// buttons and headings (it has no medium).
+fn segoe_ui(dir: &std::path::Path) -> Result<Faces, String> {
+    use egui::epaint::text::FontData;
+    let regular = read_font(&dir.join("segoeui.ttf"))?;
+    let semibold = read_font(&dir.join("seguisb.ttf"))?;
+    let faces = vec![
+        FontData::from_blob(regular.clone(), 0),
+        FontData::from_blob(regular.clone(), 0),
+        FontData::from_blob(semibold, 0),
+    ];
+    Ok((faces, cap_share(&regular, 0)))
+}
+
+/// A variable font `file` with a weight axis, at the weights words take;
+/// at optical size `opsz` where it has that axis (kept inside its range),
+/// or its smallest when `opsz` is None.
+fn variable_font(dir: &std::path::Path, file: &str, opsz: Option<f32>) -> Result<Faces, String> {
     use egui::epaint::text::{FontData, FontTweak, VariationCoords};
     use skrifa::MetadataProvider;
-    let bytes = read_font(&dir.join("SFNS.ttf"))?;
-    let font = skrifa::FontRef::from_index(&bytes, 0).map_err(|e| format!("SFNS.ttf: {e}"))?;
+    let bytes = read_font(&dir.join(file))?;
+    let font = skrifa::FontRef::from_index(&bytes, 0).map_err(|e| format!("{file}: {e}"))?;
     let axis = |tag: &[u8; 4]| {
         font.axes()
             .iter()
             .find(|a| a.tag() == skrifa::Tag::new(tag))
     };
     if axis(b"wght").is_none() {
-        return Err("SFNS.ttf has no weight axis".into());
+        return Err(format!("{file} has no weight axis"));
     }
-    let opsz = axis(b"opsz").map(|a| a.min_value());
+    let opsz = axis(b"opsz").map(|a| match opsz {
+        Some(o) => o.clamp(a.min_value(), a.max_value()),
+        None => a.min_value(),
+    });
     let faces = weights()
         .iter()
         .map(|&(_, _, weight)| {
@@ -280,11 +336,7 @@ fn fonts(
         None => {}
     }
     if let Some(dir) = system {
-        let tries: [(Typeface, ReadFaces); 2] = [
-            (Typeface::SfPro, sf_pro),
-            (Typeface::HelveticaNeue, helvetica_neue),
-        ];
-        for (typeface, read) in tries {
+        for (typeface, read) in system_typefaces() {
             match read(dir) {
                 Ok((faces, share)) => {
                     for ((key, family, _), data) in weights().into_iter().zip(faces) {
@@ -318,10 +370,7 @@ fn fonts(
 /// [`Typeface`]), and log which one and why the ones before it were
 /// passed over.
 pub fn install(ctx: &egui::Context) {
-    let chosen = fonts(
-        font_folder().as_deref(),
-        Some(std::path::Path::new(SYSTEM_FONTS)),
-    );
+    let chosen = fonts(font_folder().as_deref(), Some(&system_fonts()));
     for note in &chosen.2 {
         log::info!("{note}");
     }
@@ -350,10 +399,18 @@ mod tests {
             assert!(!defs.families[&super::semibold()].is_empty());
             assert_eq!(face, super::Typeface::Builtin);
         }
-        // Why each of the Mac's fonts was passed over is kept, for the log.
+        // Why each of the system's fonts was passed over is kept, for the log.
         let (_, _, notes) = super::fonts(None, Some(&dir));
-        assert!(notes[0].starts_with("SF Pro not used:") && notes[0].contains("not a font"));
-        assert!(notes[1].starts_with("Helvetica Neue not used:"));
+        for (note, (face, _)) in notes.iter().zip(super::system_typefaces()) {
+            assert!(
+                note.starts_with(&format!("{} not used:", face.name())),
+                "{note}"
+            );
+        }
+        assert_eq!(notes.len(), 2);
+        if cfg!(target_os = "macos") {
+            assert!(notes[0].contains("not a font"), "{}", notes[0]);
+        }
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -378,11 +435,11 @@ mod tests {
     /// with Archivo behind it and still setting the app's name.
     #[test]
     fn sf_pro_first_on_a_mac() {
-        let dir = std::path::Path::new(super::SYSTEM_FONTS);
+        let dir = super::system_fonts();
         if !dir.join("SFNS.ttf").is_file() {
             return;
         }
-        let (defs, face, _) = super::fonts(Some(&super::repo_fonts()), Some(dir));
+        let (defs, face, _) = super::fonts(Some(&super::repo_fonts()), Some(&dir));
         assert_eq!(face, super::Typeface::SfPro);
         for (key, family, _) in super::weights() {
             assert_eq!(defs.families[&family][0], key);
@@ -397,11 +454,37 @@ mod tests {
     /// Helvetica Neue's faces are found by name in its collection.
     #[test]
     fn helvetica_neue_by_name() {
-        let dir = std::path::Path::new(super::SYSTEM_FONTS);
+        let dir = super::system_fonts();
         if !dir.join("HelveticaNeue.ttc").is_file() {
             return;
         }
-        let (faces, cap) = super::helvetica_neue(dir).expect("Helvetica Neue");
+        let (faces, cap) = super::helvetica_neue(&dir).expect("Helvetica Neue");
+        assert_eq!(faces.len(), 3);
+        assert!(cap.is_some_and(|c| (0.6..0.8).contains(&c)));
+    }
+
+    /// On Windows 11, words are in its own Segoe UI Variable; on Windows
+    /// 10 in Segoe UI; Archivo stays behind either and sets the app's name.
+    #[cfg(windows)]
+    #[test]
+    fn segoe_first_on_windows() {
+        let dir = super::system_fonts();
+        let (defs, face, notes) = super::fonts(Some(&super::repo_fonts()), Some(&dir));
+        let expected = if dir.join("SegUIVar.ttf").is_file() {
+            super::Typeface::SegoeUiVariable
+        } else {
+            super::Typeface::SegoeUi
+        };
+        assert_eq!(face, expected, "{notes:?}");
+        for (key, family, _) in super::weights() {
+            assert_eq!(defs.families[&family][0], key);
+            assert_eq!(defs.families[&family][1], key.replace("words", "archivo"));
+        }
+        assert_eq!(
+            defs.families[&super::display_family()][0],
+            "archivo-display"
+        );
+        let (faces, cap) = super::segoe_ui(&dir).expect("Segoe UI");
         assert_eq!(faces.len(), 3);
         assert!(cap.is_some_and(|c| (0.6..0.8).contains(&c)));
     }

@@ -37,7 +37,7 @@ export a print file to the Desktop."
 
 | Kind | Tools |
 |---|---|
-| See | `get_state` (the open project tab, plate, models, supports, slicing result, a print over USB in progress, the USB printer controls, screen-mask measuring, running tasks, the network printer's state and free storage, the printer camera, the 3-D view's angle (`view_angle`), heights where the slice starts in mid-air, what the Preview step warns would spoil the print, the typeface words are set in (`font`: SF Pro, Helvetica Neue or Archivo)), `get_settings` (every printer and resin value), `check_model` (a model's mesh health), `get_controls` (every button and field on screen), `screenshot`, `get_layer_image`, `get_supports`, `what_is_at`, `point_on_screen` |
+| See | `get_state` (the open project tab, plate, models, supports, slicing result, a print over USB in progress, the USB printer controls, screen-mask measuring, running tasks, the network printer's state and free storage, the printer camera, the 3-D view's angle (`view_angle`), heights where the slice starts in mid-air, what the Preview step warns would spoil the print, the typeface words are set in (`font`: SF Pro or Helvetica Neue on a Mac, Segoe UI Variable or Segoe UI on Windows, else Archivo)), `get_settings` (every printer and resin value), `check_model` (a model's mesh health), `get_controls` (every button and field on screen), `screenshot`, `get_layer_image`, `get_supports`, `what_is_at`, `point_on_screen` |
 | Act like a person | `click`, `set_value`, `type_text`, `press_key`, `scroll`, `drag`, `hover`, `select`, `set_model_placement`, `move_support` |
 | Files | `open_files`, `export_print_file`, `export_models`, `save_project` (in place of the system's file windows, which an AI cannot use) |
 | Tabs | `tabs` (list the project tabs, open, add, rename, move and close them) |
@@ -130,7 +130,10 @@ app's render, else the picture of its last print), the printer's live
 camera, "Recording time-lapse" while the printer films it, the percent
 done, layer N of M, the time gone and left, a progress bar, and Pause,
 Resume and Stop. The camera starts by itself once a print; Stop camera
-keeps it off for the rest of that print. Each button can be pressed only
+keeps it off for the rest of that print. On Windows the live camera isn't
+offered yet: its buttons are greyed out, the camera section says "The live
+camera isn't on Windows yet", and `get_state`'s `camera` is
+`{"available": false, "why": …}`. Each button can be pressed only
 when it applies (Pause while it exposes, lifts, lowers or homes; Resume
 while it is paused; Stop until it ends), says why not when greyed, and
 while the printer works on it shows "Pausing…", "Resuming…" or

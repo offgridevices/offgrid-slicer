@@ -5,9 +5,10 @@
 //!   `latest.json` and, when there is a newer one, shows "Update to the
 //!   latest version" at the right of the title bar. A click closes the app
 //!   (asking about unsaved work as usual); as it exits it starts the
-//!   installer bundled inside it (`Contents/Resources/install.sh`), which
-//!   waits for it to end, puts the new version in its place and opens it.
-//!   If that fails, the old version opens again and says why.
+//!   installer bundled inside it (`Contents/Resources/install.sh`; on
+//!   Windows `install.ps1` beside the program), which waits for it to end,
+//!   puts the new version in its place and opens it. If that fails, the
+//!   old version opens again and says why.
 //! - **A build made on this Mac from its source folder** (`make install`):
 //!   "an update" is newer source there: the check compares the commit this
 //!   build came from with the folder's latest one, and "Rebuild now" runs
@@ -200,10 +201,12 @@ pub fn is_newer(other: &str, this: &str) -> bool {
     }
 }
 
-/// This Mac's line in `latest.json`.
+/// This computer's line in `latest.json`.
 fn platform_key() -> &'static str {
-    match std::env::consts::ARCH {
-        "x86_64" => "macos-x86_64",
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("windows", "aarch64") => "windows-arm64",
+        ("windows", _) => "windows-x86_64",
+        (_, "x86_64") => "macos-x86_64",
         _ => "macos-arm64",
     }
 }
@@ -223,22 +226,47 @@ pub fn read_latest(text: &str, this: &str, platform: &str) -> Online {
         };
     }
     if v.pointer(&format!("/files/{platform}/file")).is_none() {
-        return Online::Unknown(crate::i18n::trf(
-            "OffGrid Slicer {} is out, but not for this kind of Mac yet",
-            &[&newest],
-        ));
+        return Online::Unknown(if platform.starts_with("windows") {
+            crate::i18n::trf(
+                "OffGrid Slicer {} is out, but not for this PC yet",
+                &[&newest],
+            )
+        } else {
+            crate::i18n::trf(
+                "OffGrid Slicer {} is out, but not for this kind of Mac yet",
+                &[&newest],
+            )
+        });
     }
     Online::Newer {
         version: newest.into(),
     }
 }
 
+/// The system's own curl, by absolute path so nothing on PATH stands in:
+/// macOS has it in /usr/bin, Windows (10 from 2018 on, and 11) in
+/// System32.
+#[cfg(target_os = "macos")]
+fn curl() -> Command {
+    Command::new("/usr/bin/curl")
+}
+#[cfg(windows)]
+fn curl() -> Command {
+    use std::os::windows::process::CommandExt;
+    let root = rs_core::profiles::env_dir("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    let mut c = Command::new(root.join("System32").join("curl.exe"));
+    // No console window flashes up beside the app.
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    c.creation_flags(CREATE_NO_WINDOW);
+    c
+}
+
 /// The body at `url`, read with the system's curl: https only (plain http
 /// only from this computer, for tests), at most 20 seconds.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 fn fetch(url: &str) -> Result<String, String> {
     let local = url.starts_with("http://127.0.0.1:");
-    let mut c = Command::new("/usr/bin/curl");
+    let mut c = curl();
     c.args(["-fsSL", "--max-time", "20", "--retry", "1"]);
     if !local {
         c.args(["--proto", "=https", "--proto-redir", "=https", "--tlsv1.2"]);
@@ -257,7 +285,7 @@ fn fetch(url: &str) -> Result<String, String> {
 }
 
 /// What a failed `curl` means, in plain words.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 fn curl_failure(code: Option<i32>, stderr: &str) -> String {
     match code {
         // Couldn't resolve, couldn't connect, timed out, network down.
@@ -283,17 +311,29 @@ fn curl_failure(code: Option<i32>, stderr: &str) -> String {
 
 /// The one line that installs the newest release by hand: the way out
 /// when an update from inside the app can't work.
+#[cfg(not(windows))]
 pub const INSTALL_COMMAND: &str = "curl -fsSL https://offgridevices.com/slicer/install.sh | sh";
+/// The one line that installs the newest release by hand, in PowerShell
+/// (the policy is bypassed for that one run only).
+#[cfg(windows)]
+pub const INSTALL_COMMAND: &str = r#"powershell -ExecutionPolicy Bypass -c "irm https://offgridevices.com/slicer/install.ps1 | iex""#;
 
 /// "To update by hand, …" with the command, for the end of a message.
 fn by_hand() -> String {
-    crate::i18n::trf(
-        "To update by hand, paste this into Terminal: {}",
-        &[&INSTALL_COMMAND],
-    )
+    if cfg!(windows) {
+        crate::i18n::trf(
+            "To update by hand, paste this into PowerShell: {}",
+            &[&INSTALL_COMMAND],
+        )
+    } else {
+        crate::i18n::trf(
+            "To update by hand, paste this into Terminal: {}",
+            &[&INSTALL_COMMAND],
+        )
+    }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn fetch(_url: &str) -> Result<String, String> {
     Err(tr("updates from inside the app are not on this computer yet").into())
 }
@@ -358,15 +398,45 @@ impl Default for UpdatesUi {
             available: None,
             install_on_exit: false,
             this_app: this_app(),
-            opener: PathBuf::from("/usr/bin/open"),
+            opener: default_opener(),
             log: update_log(),
         }
     }
 }
 
-/// Where the running app is: the `.app` folder its program is in.
+/// What an installed app is called: the `.app` on a Mac; on Windows the
+/// folder its program is in (`%LOCALAPPDATA%\Programs\OffGrid Slicer`).
+#[cfg(not(windows))]
+pub const APP_FOLDER_NAME: &str = "OffGrid Slicer.app";
+#[cfg(windows)]
+pub const APP_FOLDER_NAME: &str = "OffGrid Slicer";
+
+/// Where an installed app keeps the installer it updates itself with.
+pub fn bundled_installer(app: &Path) -> PathBuf {
+    if cfg!(windows) {
+        app.join("install.ps1")
+    } else {
+        app.join("Contents/Resources/install.sh")
+    }
+}
+
+/// What opens the app again after an update: `open` on a Mac; on Windows
+/// the program itself (the new one is put where the old one was).
+fn default_opener() -> PathBuf {
+    if cfg!(windows) {
+        std::env::current_exe().unwrap_or_default()
+    } else {
+        PathBuf::from("/usr/bin/open")
+    }
+}
+
+/// Where the running app is: the `.app` folder its program is in; on
+/// Windows the folder of the program.
 fn this_app() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
+    if cfg!(windows) {
+        return exe.parent().map(Path::to_path_buf);
+    }
     let app = exe.parent()?.parent()?.parent()?;
     (app.extension()? == "app").then(|| app.to_path_buf())
 }
@@ -376,13 +446,20 @@ fn cannot_update(app_path: Option<&Path>) -> Option<String> {
     let Some(path) = app_path else {
         return Some(tr("it isn't running from its app in a folder").into());
     };
-    if path.file_name() != Some(std::ffi::OsStr::new("OffGrid Slicer.app")) {
-        return Some(crate::i18n::trf(
-            "it was renamed ({}): name it OffGrid Slicer.app again",
-            &[&path.display()],
-        ));
+    if path.file_name() != Some(std::ffi::OsStr::new(APP_FOLDER_NAME)) {
+        return Some(if cfg!(windows) {
+            crate::i18n::trf(
+                "its folder was renamed ({}): name it OffGrid Slicer again",
+                &[&path.display()],
+            )
+        } else {
+            crate::i18n::trf(
+                "it was renamed ({}): name it OffGrid Slicer.app again",
+                &[&path.display()],
+            )
+        });
     }
-    if !path.join("Contents/Resources/install.sh").is_file() {
+    if !bundled_installer(path).is_file() {
         return Some(
             tr("its installer is missing: download it again from offgridevices.com/slicer").into(),
         );
@@ -468,9 +545,37 @@ pub fn start_installer(
     }
     // A copy beside the log: the installer moves this app (and the script
     // inside it) aside while it runs.
-    let script = log.with_file_name("update-install.sh");
-    std::fs::copy(app_path.join("Contents/Resources/install.sh"), &script)
+    let script = log.with_file_name(if cfg!(windows) {
+        "update-install.ps1"
+    } else {
+        "update-install.sh"
+    });
+    std::fs::copy(bundled_installer(app_path), &script)
         .map_err(|e| crate::i18n::trf("could not copy the installer: {}", &[&e]))?;
+    let mut c = installer_command(&script, folder, url, log, app_path, next, opener)?;
+    c.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| crate::i18n::trf("could not start the installer: {}", &[&e]))
+}
+
+/// The command that runs the installer `script` apart from this app: it
+/// writes "Updating to `next`" to `log`, runs the installer with its
+/// answers given (yes, don't open, wait for this process, install into
+/// `folder`, releases at `url`) and its words into `log`, adds "update
+/// failed" when it fails, and either way `opener` opens the app again.
+#[cfg(not(windows))]
+fn installer_command(
+    script: &Path,
+    folder: &Path,
+    url: &str,
+    log: &Path,
+    app_path: &Path,
+    next: &str,
+    opener: &Path,
+) -> Result<Command, String> {
     const RUN: &str = r#"echo "Updating to $7" > "$5"
 /bin/sh "$1" --yes --no-open --wait-for "$2" --prefix "$3" --base-url "$4" >> "$5" 2>&1
 s=$?
@@ -480,26 +585,78 @@ s=$?
     c.arg("-c")
         .arg(RUN)
         .arg("offgrid-slicer-update")
-        .arg(&script)
+        .arg(script)
         .arg(std::process::id().to_string())
         .arg(folder)
         .arg(url)
         .arg(log)
         .arg(app_path)
         .arg(next)
-        .arg(opener)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .arg(opener);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         // Its own process group: closing the app doesn't stop it.
         c.process_group(0);
     }
-    c.spawn()
-        .map(|_| ())
-        .map_err(|e| crate::i18n::trf("could not start the installer: {}", &[&e]))
+    Ok(c)
+}
+
+/// On Windows: the same, by a small PowerShell script written beside the
+/// log; the log is UTF-8 without a byte-order mark, as `last_update`
+/// reads it. `opener` is started with no arguments (the program itself).
+#[cfg(windows)]
+fn installer_command(
+    script: &Path,
+    folder: &Path,
+    url: &str,
+    log: &Path,
+    app_path: &Path,
+    next: &str,
+    opener: &Path,
+) -> Result<Command, String> {
+    use std::os::windows::process::CommandExt;
+    const RUN: &str = r#"param([string]$Script, [string]$WaitFor, [string]$Prefix, [string]$BaseUrl,
+    [string]$Log, [string]$App, [string]$Next, [string]$Opener)
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText($Log, "Updating to $Next`r`n", $utf8)
+$words = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Script -Yes -NoOpen -WaitFor $WaitFor -Prefix $Prefix -BaseUrl $BaseUrl 2>&1 | Out-String
+$s = $LASTEXITCODE
+[System.IO.File]::AppendAllText($Log, $words, $utf8)
+if ($s -ne 0) { [System.IO.File]::AppendAllText($Log, "update failed ($s)`r`n", $utf8) }
+Start-Process -FilePath $Opener -WorkingDirectory $App
+"#;
+    let run = log.with_file_name("update-run.ps1");
+    std::fs::write(&run, RUN)
+        .map_err(|e| crate::i18n::trf("could not copy the installer: {}", &[&e]))?;
+    let root = rs_core::profiles::env_dir("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    let mut c = Command::new(
+        root.join(r"System32\WindowsPowerShell\v1.0")
+            .join("powershell.exe"),
+    );
+    c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(&run)
+        .arg("-Script")
+        .arg(script)
+        .arg("-WaitFor")
+        .arg(std::process::id().to_string())
+        .arg("-Prefix")
+        .arg(folder)
+        .arg("-BaseUrl")
+        .arg(url)
+        .arg("-Log")
+        .arg(log)
+        .arg("-App")
+        .arg(app_path)
+        .arg("-Next")
+        .arg(next)
+        .arg("-Opener")
+        .arg(opener);
+    // No window, and its own process group: closing the app doesn't stop it.
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    c.creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+    Ok(c)
 }
 
 /// What the last update's log says, once: Ok(version) when it worked,
@@ -927,13 +1084,15 @@ pub fn serve(status: u16, body: &str) -> String {
     format!("http://127.0.0.1:{port}/releases")
 }
 
-/// For tests: a `latest.json` naming release `version` for both kinds of Mac.
+/// For tests: a `latest.json` naming release `version` for both kinds of
+/// Mac and for Windows on Intel/AMD.
 #[cfg(test)]
 pub fn latest_json(version: &str) -> String {
     format!(
         r#"{{"name": "OffGrid Slicer", "version": "{version}", "tag": "v{version}", "files": {{
     "macos-arm64": {{"file": "OffGrid-Slicer-macos-universal.zip", "sha256": "00", "size": 1, "chips": "universal"}},
-    "macos-x86_64": {{"file": "OffGrid-Slicer-macos-universal.zip", "sha256": "00", "size": 1, "chips": "universal"}}
+    "macos-x86_64": {{"file": "OffGrid-Slicer-macos-universal.zip", "sha256": "00", "size": 1, "chips": "universal"}},
+    "windows-x86_64": {{"file": "OffGrid-Slicer-windows-x86_64.zip", "sha256": "00", "size": 1}}
 }}}}"#
     )
 }
@@ -993,10 +1152,20 @@ mod tests {
                 newest: "0.1.0-58".into()
             }
         );
+        assert_eq!(
+            read_latest(&text, "0.1.0-57", "windows-x86_64"),
+            Online::Newer {
+                version: "0.1.0-58".into()
+            }
+        );
         assert!(matches!(
             read_latest(&text, "0.1.0-57", "macos-riscv"),
             Online::Unknown(_)
         ));
+        match read_latest(&text, "0.1.0-57", "windows-arm64") {
+            Online::Unknown(why) => assert!(why.contains("this PC"), "{why}"),
+            other => panic!("{other:?}"),
+        }
         assert!(matches!(
             read_latest("<html>", "0.1.0-57", "macos-arm64"),
             Online::Unknown(_)
@@ -1007,7 +1176,7 @@ mod tests {
         ));
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     #[test]
     fn the_newest_release_is_looked_up_online() {
         let r = Releases {
@@ -1030,13 +1199,14 @@ mod tests {
     }
 
     /// A pretend installed app in a folder of its own, with `installer` as
-    /// its bundled install.sh.
+    /// its bundled installer.
     fn fake_app(name: &str, installer: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("rs-update-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let app = d.join("OffGrid Slicer.app");
-        std::fs::create_dir_all(app.join("Contents/Resources")).unwrap();
-        std::fs::write(app.join("Contents/Resources/install.sh"), installer).unwrap();
+        let app = d.join(APP_FOLDER_NAME);
+        let script = bundled_installer(&app);
+        std::fs::create_dir_all(script.parent().unwrap()).unwrap();
+        std::fs::write(script, installer).unwrap();
         app
     }
 
@@ -1045,7 +1215,7 @@ mod tests {
         assert!(cannot_update(None).is_some());
         let app = fake_app("whole", "exit 0\n");
         assert_eq!(cannot_update(Some(&app)), None);
-        std::fs::remove_file(app.join("Contents/Resources/install.sh")).unwrap();
+        std::fs::remove_file(bundled_installer(&app)).unwrap();
         assert!(cannot_update(Some(&app)).unwrap().contains("installer"));
         let renamed = app.with_file_name("My Slicer.app");
         assert!(cannot_update(Some(&renamed)).unwrap().contains("renamed"));
@@ -1053,9 +1223,8 @@ mod tests {
     }
 
     /// Wait for `path` to exist (the installer runs apart from the test).
-    #[cfg(unix)]
     fn wait_for(path: &Path) -> String {
-        for _ in 0..200 {
+        for _ in 0..800 {
             if let Ok(t) = std::fs::read_to_string(path)
                 && !t.is_empty()
             {
@@ -1133,6 +1302,61 @@ mod tests {
 
     fn run(dir: &Path, args: &[&str]) -> String {
         git(dir, args).unwrap_or_else(|e| panic!("git {args:?}: {e}"))
+    }
+
+    /// The same on Windows: the bundled install.ps1 gets -Yes, -NoOpen,
+    /// this process to wait for, the app's folder and the releases
+    /// address; then the opener starts, whether it worked or not.
+    #[cfg(windows)]
+    #[test]
+    fn the_installer_runs_apart_and_the_app_opens_again_on_windows() {
+        for (works, name) in [(true, "works"), (false, "fails")] {
+            let installer = if works {
+                "Set-Content -LiteralPath (Join-Path $PSScriptRoot 'args') -Value ($args -join ' ')\nWrite-Output 'Done.'\n"
+            } else {
+                "Set-Content -LiteralPath (Join-Path $PSScriptRoot 'args') -Value ($args -join ' ')\nWrite-Output 'x OffGrid Slicer was not installed.'\nWrite-Output \"  Couldn't reach github.com to find the newest version.\"\nexit 3\n"
+            };
+            let app = fake_app(name, installer);
+            let dir = app.parent().unwrap().to_path_buf();
+            let opener = dir.join("open.cmd");
+            std::fs::write(
+                &opener,
+                format!("@echo opened> \"{}\\opened\"\r\n", dir.display()),
+            )
+            .unwrap();
+            let log = dir.join("logs").join("update.log");
+            start_installer(
+                &app,
+                "https://example.com/releases",
+                "0.1.0-58",
+                &log,
+                &opener,
+            )
+            .unwrap();
+            let opened = wait_for(&dir.join("opened"));
+            assert_eq!(opened.trim(), "opened", "{name}");
+            let args = std::fs::read_to_string(dir.join("logs").join("args")).unwrap();
+            let pid = std::process::id().to_string();
+            assert!(args.contains("-Yes -NoOpen"), "{args}");
+            assert!(args.contains(&format!("-WaitFor {pid}")), "{args}");
+            assert!(
+                args.contains(&format!("-Prefix {}", dir.display())),
+                "{args}"
+            );
+            assert!(
+                args.contains("-BaseUrl https://example.com/releases"),
+                "{args}"
+            );
+            match last_update(&log) {
+                Some(Ok(v)) => assert!(works && v == "0.1.0-58", "{name}: {v}"),
+                Some(Err((v, why))) => {
+                    assert!(!works && v == "0.1.0-58", "{name}: {v}");
+                    assert!(why.contains("Couldn't reach github.com"), "{why}");
+                }
+                None => panic!("{name}: no log"),
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     /// A source folder with two commits: a build from the first sees one

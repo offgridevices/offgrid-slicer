@@ -58,7 +58,9 @@ The first time:
   your network: allow **Private networks**.
 
 Then OffGrid Slicer is in the Start menu and opens. To remove it, run
-`make uninstall` (your settings stay).
+`make uninstall` (your settings stay). `make package` packs the zip for
+other PCs. What works on Windows, and what is still untested, is in
+[docs/windows.md](docs/windows.md).
 
 ## Other commands
 

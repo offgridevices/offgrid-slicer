@@ -1348,6 +1348,7 @@ OffGrid Slicer batch report
 OffGrid Slicer can look for your printer on your network, so you can send prints to it without a USB stick.
 OffGrid Slicer closes, puts the new version in its place and opens it again
 OffGrid Slicer did not close normally last time.
+OffGrid Slicer {} is out, but not for this PC yet
 OffGrid Slicer {} is out, but not for this kind of Mac yet
 OffGrid Slicer {} is out.
 OffGrid Slicer {} is out: closes, updates and opens again
@@ -2160,6 +2161,7 @@ The largest size an island's part reaches gets the extra tips; with sizing by lo
 The last part of the way down in a two-stage retract, which goes at its own speed, usually slower, so the plate settles gently on the resin.
 The lattice at half the spacing, twice the beams but each thinner, for the same resin. Braces large walls more evenly.
 The light cures only where the printer's screen is clear: it shows nothing unless a picture is on it
+The live camera isn't on Windows yet
 The log folder, in Finder
 The maker recommends {} for this printer.
 The model changed during the repair; try again
@@ -2283,6 +2285,7 @@ Tip chamfer
 Tip length
 Tips this short show at most {} mm wide; make them longer
 Title bar
+To update by hand, paste this into PowerShell: {}
 To update by hand, paste this into Terminal: {}
 Too fine for a model this big: raise Precision under More hollowing settings
 Took
@@ -2533,6 +2536,7 @@ it is not a 3D model file this app can read
 it isn't running from its app in a folder
 it uses a {} feature this app cannot read ({})
 it was renamed ({}): name it OffGrid Slicer.app again
+its folder was renamed ({}): name it OffGrid Slicer again
 its installer is missing: download it again from offgridevices.com/slicer
 less than a minute ago
 letter {} could not be read ({})
