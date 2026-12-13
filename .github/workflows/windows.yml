@@ -21,7 +21,9 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 120
+    # Each long step has its own limit below, well inside this one, so a
+    # step that runs too long still leaves its log and the kept builds.
+    timeout-minutes: 200
     env:
       CARGO_TERM_COLOR: never
       CARGO_INCREMENTAL: "0"
@@ -93,9 +95,38 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
-      - name: Every test
+      - name: Build the tests
+        id: build_tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: cargo test --locked --workspace --no-fail-fast
+        timeout-minutes: 50
+        run: cargo test --locked --workspace --no-run
+
+      # Each test's line is also written to target/tests/, kept on the run's
+      # page; a test still going after 60 s is named in the log.
+      - name: Tests of the libraries
+        if: ${{ !cancelled() && steps.build_tests.outcome == 'success' }}
+        timeout-minutes: 30
+        shell: bash
+        run: |
+          mkdir -p target/tests
+          cargo test --locked --workspace --exclude offgrid-slicer --no-fail-fast 2>&1 | tee target/tests/libraries.txt
+
+      - name: Tests of the app
+        if: ${{ !cancelled() && steps.build_tests.outcome == 'success' }}
+        timeout-minutes: 60
+        shell: bash
+        run: |
+          mkdir -p target/tests
+          cargo test --locked -p offgrid-slicer --no-fail-fast 2>&1 | tee target/tests/app.txt
+
+      - name: Keep the test output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-tests
+          path: target/tests/
+          if-no-files-found: ignore
+          retention-days: 14
 
       # Kept even when a check failed, so the next run builds only what changed.
       - name: Keep libraries and builds for the next run
