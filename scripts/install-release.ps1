@@ -265,7 +265,7 @@ function Install-OffGridSlicer {
             $vf = Join-Path $dest 'version.txt'
             if (Test-Path -LiteralPath $vf) { $oldVersion = (Get-Content -LiteralPath $vf -TotalCount 1).Trim() }
             if (-not $oldVersion) { $oldVersion = 'an older version' }
-            if (-not (Ask "Replace OffGrid Slicer $oldVersion with $newVersion?")) {
+            if (-not (Ask "Replace OffGrid Slicer $oldVersion with ${newVersion}?")) {
                 Stop-Install @('You chose to keep the version you have. Nothing was changed.')
             }
         }
