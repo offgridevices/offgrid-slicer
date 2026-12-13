@@ -575,12 +575,22 @@ fn place(
         opts.spacing_mm / c.down.max(0.5) * if flat_at(k) { share } else { 1.0 }
     };
     if let Some(budget) = &opts.budget {
-        // A tip leaning off vertical carries less (the film's straight
-        // pull bends it); tips placed by hand count as straight.
-        let carry = |n: rs_mesh::Vec3, settings: &SupportSettings| {
-            budget.tip_mm2 / crate::quality::bending_share_at(n, settings)
+        // What a tip carries as the load spreads, and what its contact
+        // point holds against the film's pull (as the support check
+        // measures it); a tip leaning off vertical does both less, as the
+        // film's straight pull bends it. Tips placed by hand count as
+        // straight Medium ones.
+        let peel = crate::quality::PEEL_KPA * 1e-3;
+        let load = |n: rs_mesh::Vec3, settings: &SupportSettings| -> crate::budget::Load {
+            let bend = crate::quality::bending_share_at(n, settings);
+            let d = crate::place::tip_settings(settings).point_diameter.max(0.0);
+            let contact = std::f64::consts::PI * d * d / 4.0;
+            [
+                budget.tip_mm2 / bend,
+                crate::quality::TIP_MPA * contact / bend / peel,
+            ]
         };
-        let fixed: Vec<(rs_mesh::Vec3, f64)> = chosen
+        let fixed: Vec<(rs_mesh::Vec3, crate::budget::Load)> = chosen
             .iter()
             .map(|c| {
                 let settings = if c.1 == Kind::Overhang {
@@ -588,26 +598,53 @@ fn place(
                 } else {
                     island_settings
                 };
-                (c.0.point, carry(c.0.normal, settings))
+                (c.0.point, load(c.0.normal, settings))
             })
-            .chain(
-                opts.held_tips
-                    .iter()
-                    .map(|&[x, y, z]| (rs_mesh::Vec3::new(x, y, z), budget.tip_mm2)),
-            )
+            .chain(opts.held_tips.iter().map(|&[x, y, z]| {
+                (
+                    rs_mesh::Vec3::new(x, y, z),
+                    load(-rs_mesh::Vec3::Z, &opts.settings),
+                )
+            }))
             .collect();
-        let picked = crate::budget::choose(
+        // Undersides too steep for overhang tips but not for a tip to
+        // hold, for pieces their other tips cannot hold.
+        let steep: Vec<Candidate> = steadying_candidates(
+            model,
+            &SteadyingOptions {
+                // Sampled a third of the closest tips may stand apart.
+                spacing_mm: opts.min_tip_spacing_mm.max(0.3),
+                min_area_mm2: 0.0,
+                max_slope_deg: SecondaryOptions::default().max_slope_deg,
+                settings: opts.settings.clone(),
+            },
+            opts,
+        )
+        .into_iter()
+        .filter(|c| !held(c, &opts.settings))
+        .collect();
+        let (picked, picked_steep) = crate::budget::choose(
             model,
             budget,
             &fixed,
             &overhangs,
-            &|c: &Candidate| carry(c.normal, &opts.settings),
+            &steep,
+            &|c: &Candidate| load(c.normal, &opts.settings),
             &spacing_at,
             opts.min_tip_spacing_mm,
             &mut open,
             &mut kept,
             &stop,
         );
+        if !picked_steep.is_empty() {
+            notes.push(format!(
+                "{} tips on steep undersides hold parts their other tips could not",
+                picked_steep.len()
+            ));
+        }
+        for k in picked_steep {
+            chosen.push((steep[k], Kind::Overhang, 0));
+        }
         for k in picked {
             chosen.push((overhangs[k], Kind::Overhang, 0));
             on_flats += usize::from(flat_at(k));
@@ -1545,7 +1582,12 @@ mod tests {
     #[test]
     fn heavy_islands_get_secondary_tips() {
         let m = hanging_pyramid();
-        let mut opts = AutoSupportOptions::for_preset(SupportPreset::Medium);
+        // Overhang tips spaced evenly: the load budget gives a part this
+        // steep more tips of its own, for the film's pull.
+        let mut opts = AutoSupportOptions {
+            budget: None,
+            ..AutoSupportOptions::for_preset(SupportPreset::Medium)
+        };
         let alone = run(&m, &opts);
         assert_eq!(alone.supports.len(), 1, "{alone:?}");
         opts.secondary = Some(SecondaryOptions::default());
@@ -1579,7 +1621,12 @@ mod tests {
     #[test]
     fn steep_undersides_get_sparse_steadying_tips() {
         let m = hanging_pyramid();
-        let mut opts = AutoSupportOptions::for_preset(SupportPreset::Medium);
+        // Overhang tips spaced evenly: the load budget gives a part this
+        // steep more tips of its own, for the film's pull.
+        let mut opts = AutoSupportOptions {
+            budget: None,
+            ..AutoSupportOptions::for_preset(SupportPreset::Medium)
+        };
         opts.steadying = Some(SteadyingOptions::default());
         let r = run(&m, &opts);
         let ultra = steadying_settings();

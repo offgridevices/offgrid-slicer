@@ -99,6 +99,33 @@ fn leaning_tips_hold_less_than_straight_ones() {
     assert!(!b.sound());
 }
 
+/// A T stood on a corner of its column: every face is steeper than the
+/// overhang angle, so overhang tips alone would leave its arms, which grow
+/// fast, on a handful of tips. Tips are added on the steep undersides until
+/// they hold twice the film's pull, at most half the check's limit.
+#[test]
+fn a_part_standing_on_a_corner_is_held_with_room_to_spare() {
+    let mut tee = cuboid(v(-3.0, -3.0, 0.0), v(3.0, 3.0, 10.0));
+    tee.append(&cuboid(v(-15.0, -5.0, 10.0), v(15.0, 5.0, 13.0)));
+    // The corner (-1, -1, 1) of the column pointing straight down.
+    let d = v(-1.0, -1.0, 1.0).normalized();
+    let angle = d.dot(-Vec3::Z).acos();
+    tee.transform(&Mat4::rotation(d.cross(-Vec3::Z).normalized(), angle));
+    let b = tee.bounds();
+    tee.transform(&Mat4::translation(v(0.0, 0.0, 5.0 - b.min.z)));
+    let bvh = Bvh::build(&tee);
+    let opts = AutoSupportOptions::for_preset(SupportPreset::Medium);
+    let r = auto_supports(&tee, &bvh, None, &opts, &|_| {}, &AtomicBool::new(false)).unwrap();
+    let q = check(&tee, &r.supports);
+    assert!(q.sound(), "{q:?}");
+    assert!(
+        q.worst_tip_load.ratio <= 0.55,
+        "{} tips, worst load {:.2}",
+        r.supports.len(),
+        q.worst_tip_load.ratio
+    );
+}
+
 /// A slab with no supports prints in mid-air: an island left, every
 /// place under it out of reach.
 #[test]

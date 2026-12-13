@@ -1,37 +1,39 @@
-//! How many overhang tips a part needs, by the load its tips carry.
+//! How many overhang tips a part needs, by the load each tip carries.
 //!
 //! Spacing tips evenly over every surface flatter than the overhang angle
 //! puts far more tips under a part than it needs where the part grows out
 //! slowly from what is already held: each layer of a tilted plate adds
-//! only a thin band of new area at its edge, and the cured layers below
-//! spread that band's pull over the tips already holding the part.
-//! Every tip on the plate is also one more column the vat film pulls on,
-//! and one more mark on the part.
+//! only a thin band of new area at its edge, which the cured layers below
+//! hold on to. Every tip on the plate is also one more column the vat film
+//! pulls on, and one more mark on the part.
 //!
-//! So overhang tips are counted against a load budget instead:
+//! So overhang tips are counted against a strength budget instead:
 //!
 //! * The part is scanned bottom up on a coarse grid ([`LoadBudget::cell_mm`],
 //!   [`LoadBudget::layer_mm`]); regions joined through the layers below
 //!   are one piece.
-//! * Each tip holding a piece lets it carry [`LoadBudget::tip_mm2`] of
-//!   cross-section (less for a tip leaning off vertical, which the film's
-//!   straight pull bends, see [`crate::quality`]), and what a piece carries
-//!   grows by
-//!   [`LoadBudget::growth_per_mm`] for every millimetre built above, as the
-//!   part's own layers spread the load. A piece standing on the plate
-//!   carries anything.
-//! * Where a piece's cross-section outgrows what it carries, the overhang
-//!   places in that layer get tips, lowest first, until it carries enough.
-//!   Pieces smaller than [`LoadBudget::min_share`] of one tip's load need
-//!   none.
+//! * Each tip holding a piece carries [`LoadBudget::tip_mm2`] of its
+//!   cross-section, and what it carries grows by
+//!   [`LoadBudget::growth_per_mm`] for every millimetre built above it, as
+//!   the cured layers spread the load. Where a piece's cross-section
+//!   outgrows what its tips carry, the overhang places in that layer get
+//!   tips.
+//! * The film's whole pull on a piece is held by its tips: each also holds
+//!   a fixed cross-section, what its contact point holds against the
+//!   film's pull (as the support check measures it, lean included),
+//!   planned with [`LoadBudget::strength_margin`] to spare. Where a piece
+//!   outgrows that, it gets tips at its overhang places or, failing those,
+//!   its steeper undersides. A piece standing on the plate needs neither.
+//! * Pieces smaller than [`LoadBudget::min_share`] of one tip's area need
+//!   no overhang tips.
 //! * An overhang place with nothing in the layer below within
-//!   [`LoadBudget::far_mm`] (the middle of a broad flat roof) always gets a
-//!   tip, spaced as overhang tips are, as no layer below reaches out to it.
-//! * A new tip keeps [`LoadBudget::clear_mm`] from the piece's own tips
-//!   placed in the last [`LoadBudget::clear_height_mm`] below it, so tips
-//!   spread over the piece instead of bunching at its lowest edge. Tips
-//!   of other pieces close by hold nothing of this one: only the closest
-//!   two tips may be (`min_apart`) keeps a new tip from them.
+//!   [`LoadBudget::far_mm`] (the middle of a broad flat roof) gets a tip
+//!   when no tip stands closer than its spacing.
+//! * A new tip for area keeps [`LoadBudget::clear_mm`] from the piece's
+//!   own tips placed in the last [`LoadBudget::clear_height_mm`] below it,
+//!   so tips spread over the piece instead of bunching at its lowest edge.
+//!   Tips of other pieces close by hold nothing of this one: only the
+//!   closest two tips may be (`min_apart`) keeps a new tip from them.
 //! * However little load a part carries, no overhang place is left further
 //!   than [`LoadBudget::reach`] times the overhang spacing from a tip: the
 //!   film pulls hardest on the newest layer, and a long overhang held only
@@ -48,7 +50,7 @@ use crate::quality::{Pieces, label};
 /// Load budget of automatic overhang tips (see the module notes).
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LoadBudget {
-    /// Cross-section one tip holds where it touches, mm².
+    /// Cross-section one tip carries where it touches, mm².
     pub tip_mm2: f64,
     /// What a piece carries grows by this factor per mm built above.
     pub growth_per_mm: f64,
@@ -64,6 +66,11 @@ pub struct LoadBudget {
     /// No overhang place is further than this share of its spacing from
     /// a tip.
     pub reach: f64,
+    /// Tips are planned to hold this many times the film's pull on their
+    /// piece (2: half the support check's limit, about where layouts that
+    /// print well stand, leaving room for a film that pulls harder than
+    /// estimated).
+    pub strength_margin: f64,
     /// Grid cell and layer step of the scan, mm.
     pub cell_mm: f64,
     pub layer_mm: f64,
@@ -87,16 +94,18 @@ impl LoadBudget {
             clear_mm: 3.0,
             clear_height_mm: 3.0,
             reach: 2.0,
+            strength_margin: 2.0,
             cell_mm: 0.2,
             layer_mm: 0.2,
         }
     }
 }
 
-/// Which overhang places (`overhangs`, lowest first; returned as their
-/// indices) get tips, given the tips already holding the model (`fixed`,
-/// world mm, with the cross-section each carries: islands and tips placed
-/// by hand). `carry` gives what a new tip at a place carries, mm²;
+/// Which overhang places (`overhangs`, lowest first) and steeper underside
+/// places (`steep`, lowest first) get tips, returned as indices into each,
+/// given the tips already holding the model (`fixed`, world mm, with the
+/// load each carries: islands and tips placed by hand; see [`Load`]);
+/// `carry` gives a new tip's at a place;
 /// `spacing` (by index) keeps tips under broad roofs apart, `min_apart`
 /// is the closest two tips may be;
 /// `open` says whether a place may take a tip at all (not in a drain
@@ -106,18 +115,20 @@ impl LoadBudget {
 pub(crate) fn choose(
     model: &Mesh,
     budget: &LoadBudget,
-    fixed: &[(Vec3, f64)],
+    fixed: &[(Vec3, Load)],
     overhangs: &[Candidate],
-    carry: &dyn Fn(&Candidate) -> f64,
+    steep: &[Candidate],
+    carry: &dyn Fn(&Candidate) -> Load,
     spacing: &dyn Fn(usize, &Candidate) -> f64,
     min_apart: f64,
     open: &mut dyn FnMut(&Candidate) -> bool,
     kept: &mut SpatialHash,
     stop: &(dyn Fn() -> bool + Sync),
-) -> Vec<usize> {
+) -> (Vec<usize>, Vec<usize>) {
     let mut out = Vec::new();
+    let mut out_steep = Vec::new();
     let Some(stack) = LayerStack::new(model, budget.layer_mm, budget.cell_mm, stop) else {
-        return out;
+        return (out, out_steep);
     };
     let g = &stack.grid;
     let (w, h) = (g.w, g.h);
@@ -126,13 +137,17 @@ pub(crate) fn choose(
     let grow = budget.growth_per_mm.max(1.0).powf(stack.z_step);
     let on_plate = model.bounds().min.z <= crate::auto::PlateContact::ON_PLATE_MM;
     // Tips and places by layer.
-    let mut tips_at: Vec<Vec<(Vec3, f64)>> = vec![Vec::new(); layers];
-    for &(p, mm2) in fixed {
-        tips_at[stack.layer_at(p.z)].push((p, mm2));
+    let mut tips_at: Vec<Vec<(Vec3, Load)>> = vec![Vec::new(); layers];
+    for &(p, load) in fixed {
+        tips_at[stack.layer_at(p.z)].push((p, load));
     }
     let mut places_at: Vec<Vec<usize>> = vec![Vec::new(); layers];
     for (i, c) in overhangs.iter().enumerate() {
         places_at[stack.layer_at(c.point.z)].push(i);
+    }
+    let mut steep_at: Vec<Vec<usize>> = vec![Vec::new(); layers];
+    for (i, c) in steep.iter().enumerate() {
+        steep_at[stack.layer_at(c.point.z)].push(i);
     }
     // Tips placed so far with the piece each holds, for the clearance
     // below new ones.
@@ -146,9 +161,9 @@ pub(crate) fn choose(
     let far_cells = (budget.far_mm / g.cell).ceil() as isize;
 
     let mut pieces = Pieces::default();
-    // Per piece root: the cross-section it carries, mm² (infinite on the
-    // plate).
-    let mut carries: Vec<f64> = Vec::new();
+    // Per piece root: what its tips carry as the load spreads and what
+    // they hold against the film's pull, mm² (infinite on the plate).
+    let mut carries: Vec<Load> = Vec::new();
     let mut here = vec![u32::MAX; w * h];
     let mut below = vec![u32::MAX; w * h];
     let mut below_first = 0u32;
@@ -168,9 +183,9 @@ pub(crate) fn choose(
         for _ in 0..count {
             pieces.add();
             carries.push(if k == 0 && on_plate {
-                f64::INFINITY
+                [f64::INFINITY; 2]
             } else {
-                0.0
+                [0.0; 2]
             });
         }
         // Join to the pieces below (corners touching count), and add up
@@ -222,7 +237,7 @@ pub(crate) fn choose(
         roots.sort_unstable();
         roots.dedup();
         for &r in &roots {
-            carries[r as usize] *= grow;
+            carries[r as usize][0] *= grow;
         }
         // The piece a point of this layer is in (looked for a couple of
         // cells around, as a tip touches the underside).
@@ -240,18 +255,24 @@ pub(crate) fn choose(
             }
             None
         };
-        for &(p, mm2) in &tips_at[k] {
+        for &(p, load) in &tips_at[k] {
             if let Some(r) = piece_at(p, &mut pieces) {
-                carries[r as usize] += mm2;
+                add(&mut carries[r as usize], load);
                 recent.push((p, r));
             }
         }
         // Nothing joins during the rest of the layer: roots stay put.
-        let needs = |r: u32, carries: &[f64]| {
+        // Whether a piece outgrows what its tips carry, and what they hold.
+        let needs = |r: u32, carries: &[Load]| {
             let n = need
                 .binary_search_by_key(&r, |n| n.0)
                 .map_or(0.0, |i| need[i].1);
-            n >= budget.min_share * budget.tip_mm2 && n > carries[r as usize]
+            let c = carries[r as usize];
+            let big = n >= budget.min_share * budget.tip_mm2;
+            (
+                big && n > c[0],
+                big && n * budget.strength_margin.max(1.0) > c[1],
+            )
         };
         for &i in &places_at[k] {
             let c = &overhangs[i];
@@ -278,31 +299,58 @@ pub(crate) fn choose(
             let wanted = if far {
                 !kept.any_within(c.point, spacing)
             } else {
+                // Tips for load spread over the piece; tips for strength
+                // go wherever the piece needs them.
+                let (share, strength) = needs(r, &carries);
                 !kept.any_within(c.point, spacing * budget.reach.max(1.0))
-                    || needs(r, &carries)
+                    || (strength
+                        || share && !own_tip_below(&mut pieces, &recent, r, c.point, budget))
                         && !kept.any_within(c.point, min_apart)
-                        && !own_tip_below(&mut pieces, &recent, r, c.point, budget)
             };
             if wanted && open(c) {
                 kept.insert(c.point);
                 recent.push((c.point, r));
-                carries[r as usize] += carry(c);
+                add(&mut carries[r as usize], carry(c));
                 out.push(i);
+            }
+        }
+        // Pieces still pulled harder than their tips hold, with no
+        // overhang place left: their steeper undersides.
+        for &i in &steep_at[k] {
+            let c = &steep[i];
+            let Some(r) = piece_at(c.point, &mut pieces) else {
+                continue;
+            };
+            if needs(r, &carries).1 && !kept.any_within(c.point, min_apart) && open(c) {
+                kept.insert(c.point);
+                recent.push((c.point, r));
+                add(&mut carries[r as usize], carry(c));
+                out_steep.push(i);
             }
         }
         std::mem::swap(&mut here, &mut below);
         below_first = first;
     }
-    out
+    (out, out_steep)
 }
 
-/// Join two pieces, adding what they carry.
-fn join(pieces: &mut Pieces, carries: &mut [f64], a: u32, b: u32) {
+/// What a tip carries as the load spreads, and the cross-section it holds
+/// against the film's pull, mm².
+pub(crate) type Load = [f64; 2];
+
+fn add(a: &mut Load, b: Load) {
+    a[0] += b[0];
+    a[1] += b[1];
+}
+
+/// Join two pieces, adding what they hold and need.
+fn join(pieces: &mut Pieces, carries: &mut [Load], a: u32, b: u32) {
     let (ra, rb) = (pieces.root(a), pieces.root(b));
     if ra == rb {
         return;
     }
-    let sum = carries[ra as usize] + carries[rb as usize];
+    let mut sum = carries[ra as usize];
+    add(&mut sum, carries[rb as usize]);
     pieces.join(ra, rb);
     let r = pieces.root(ra);
     carries[r as usize] = sum;
