@@ -3,7 +3,7 @@
 # (a picture of it is kept), pack the zip people would download and check
 # the Windows installer installs, updates and removes it. The
 # zip, the picture and the logs are kept on the run's page for 14 days.
-# Publishes nothing. See docs/install-plan.md.
+# Publishes nothing. See docs/windows.md.
 name: Windows
 
 on:
