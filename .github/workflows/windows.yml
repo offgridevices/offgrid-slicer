@@ -1,15 +1,31 @@
-# OffGrid Slicer on a real Windows PC (GitHub's Windows Server runner):
-# build the app, run every test, open the built app and check it answers
-# (a picture of it is kept), pack the zip people would download and check
-# the Windows installer installs, updates and removes it. The
-# zip, the picture and the logs are kept on the run's page for 14 days.
+# OffGrid Slicer on a real Windows PC (Blacksmith's 2-vCPU Windows Server
+# runner), started by hand: Actions > Windows > Run workflow. It checks
+# only what a Windows PC can prove; the Mac gate covers the rest:
+#   - the app builds (release) and opens, and its agent answers (a picture
+#     of it is kept);
+#   - the zip people would download is packed, and the Windows installer
+#     installs, updates and removes it;
+#   - the libraries' tests pass, and clippy is clean as Windows sees the code;
+#   - on request ("Windows app tests"), the app's Windows-only tests:
+#     updating, the Windows fonts, the camera message.
+# The app's 600-odd window tests are left to the Mac: here every frame
+# would be drawn in software.
+#
+# Budget: the job stops at 60 minutes (a Windows 2-vCPU minute counts as 2
+# free Blacksmith minutes, so at most 120). Each step has its own limit,
+# and those up to and including saving the build cache add up to 56, so a
+# step that runs out of time still leaves its log, and the builds are kept
+# even then: a cold run that stops part-way is carried on by the next one.
 # Publishes nothing. See docs/windows.md.
 name: Windows
 
 on:
-  push:
-    branches: [feat/windows]
   workflow_dispatch:
+    inputs:
+      app_tests:
+        description: "Windows app tests too (about 10 more minutes)"
+        type: boolean
+        default: false
 
 concurrency:
   group: windows-${{ github.ref }}
@@ -20,24 +36,24 @@ permissions:
 
 jobs:
   windows:
-    runs-on: windows-latest
-    # Each long step has its own limit below, well inside this one, so a
-    # step that runs too long still leaves its log and the kept builds.
-    timeout-minutes: 200
+    runs-on: blacksmith-2vcpu-windows-2025
+    timeout-minutes: 60
     env:
       CARGO_TERM_COLOR: never
       CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 1
 
       - name: Rust (the version in rust-toolchain.toml)
+        timeout-minutes: 2
         run: |
           rustup show active-toolchain
           if ($LASTEXITCODE -ne 0) { rustup toolchain install }
           rustc --version
 
       - name: Libraries and builds kept from an earlier run
-        id: cache
+        timeout-minutes: 3
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -45,14 +61,17 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
+          key: windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.run_id }}
           restore-keys: windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
 
       - name: Libraries (each checked against Cargo.lock)
+        id: fetch
+        timeout-minutes: 2
         run: cargo fetch --locked
 
       - name: Build the app
         id: build
+        timeout-minutes: 30
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches[0].Groups[1].Value
           $env:OFFGRID_SLICER_RELEASE = "$version-${{ github.run_number }}"
@@ -61,76 +80,53 @@ jobs:
 
       - name: Open the built app and check it answers
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 2
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke-windows.ps1 -Out target\smoke
 
       - name: Pack the zip
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 1
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-windows.ps1
 
       - name: Check the installer against this zip (from a pretend web site)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 2
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-installer-windows.ps1
 
-      - name: Keep the zip on this run's page
-        if: ${{ !cancelled() }}
+      - name: Keep the zip, the smoke run's picture and logs
+        if: ${{ always() }}
+        timeout-minutes: 1
         uses: actions/upload-artifact@v4
         with:
           name: offgrid-slicer-windows
           path: |
             target/dist/version.txt
             target/dist/download/
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Keep the smoke run's picture and logs
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-smoke
-          path: target/smoke/
+            target/smoke/
           if-no-files-found: ignore
           retention-days: 14
+
+      # On the release build already made, so only this repository's own
+      # libraries are compiled again. Each test's line is also kept in
+      # target/tests/; a test still going after 60 s is named in the log.
+      - name: Tests of the libraries
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          mkdir -p target/tests
+          cargo test --locked --profile release --workspace --exclude offgrid-slicer --no-fail-fast 2>&1 | tee target/tests/libraries.txt
 
       - name: Clippy, as Windows sees the code
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        timeout-minutes: 4
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
-      - name: Build the tests
-        id: build_tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 50
-        run: cargo test --locked --workspace --no-run
-
-      # Each test's line is also written to target/tests/, kept on the run's
-      # page; a test still going after 60 s is named in the log.
-      - name: Tests of the libraries
-        if: ${{ !cancelled() && steps.build_tests.outcome == 'success' }}
-        timeout-minutes: 30
-        shell: bash
-        run: |
-          mkdir -p target/tests
-          cargo test --locked --workspace --exclude offgrid-slicer --no-fail-fast 2>&1 | tee target/tests/libraries.txt
-
-      - name: Tests of the app
-        if: ${{ !cancelled() && steps.build_tests.outcome == 'success' }}
-        timeout-minutes: 60
-        shell: bash
-        run: |
-          mkdir -p target/tests
-          cargo test --locked -p offgrid-slicer --no-fail-fast 2>&1 | tee target/tests/app.txt
-
-      - name: Keep the test output
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-tests
-          path: target/tests/
-          if-no-files-found: ignore
-          retention-days: 14
-
-      # Kept even when a check failed, so the next run builds only what changed.
+      # Kept even when a step failed or ran out of time, so the next run
+      # builds only what is still missing.
       - name: Keep libraries and builds for the next run
-        if: ${{ always() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        timeout-minutes: 3
         uses: actions/cache/save@v4
         with:
           path: |
@@ -138,4 +134,26 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
+          key: windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.run_id }}
+
+      # After the builds are kept, so a run that reaches the 60-minute limit
+      # here loses nothing the next run needs. Worth asking for on a warm run.
+      - name: Windows app tests (updating, fonts, camera message)
+        if: ${{ !cancelled() && inputs.app_tests && steps.build.outcome == 'success' }}
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          mkdir -p target/tests
+          cargo test --locked --profile release -p offgrid-slicer --bin offgrid-slicer --no-fail-fast -- \
+            updates:: ui_kit::tokens::fonts:: ui_tests_update_button:: without_the_live_camera \
+            2>&1 | tee target/tests/app.txt
+
+      - name: Keep the test output
+        if: ${{ always() }}
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-tests
+          path: target/tests/
+          if-no-files-found: ignore
+          retention-days: 14

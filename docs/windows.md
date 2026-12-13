@@ -5,11 +5,11 @@ Windows 10 or 11, 64-bit, on Intel or AMD.
 
 ## How it's checked
 
-`.github/workflows/windows.yml` runs on a real Windows PC (GitHub's
-`windows-latest`) for every push to `feat/windows`, or by hand
-(Actions › Windows › Run workflow). It:
+`.github/workflows/windows.yml` runs on a real Windows PC (Blacksmith's
+2-vCPU Windows Server runner), only when started by hand (Actions ›
+Windows › Run workflow). It checks what only Windows can prove:
 
-1. builds the app;
+1. builds the app (release);
 2. opens the built app in a scratch settings folder and checks, through its
    agent connection, that it answers, loads a 20 mm cube and gives a
    screenshot (`scripts/smoke-windows.ps1`);
@@ -17,11 +17,20 @@ Windows 10 or 11, 64-bit, on Intel or AMD.
 4. serves that zip from a pretend web site on the same PC and checks that
    the installer installs it, updates over it, refuses a download with the
    wrong fingerprint, and uninstalls it (`scripts/test-installer-windows.ps1`);
-5. runs clippy and every test.
+5. runs the libraries' tests and clippy;
+6. if "Windows app tests" is ticked, the app's Windows-only tests: updating,
+   the Windows fonts, the camera message.
 
-The zip, the screenshot and the app's log are kept on the run's page for
-14 days. CI's PC has no graphics card: the app runs there on Windows'
-software renderer ("Microsoft Basic Render Driver"), slowly but correctly.
+The app's 600-odd window tests run on the Mac only: CI's PC has no graphics
+card, so every frame there is drawn by Windows' software renderer
+("Microsoft Basic Render Driver"), correctly but far too slowly for all of
+them.
+
+A run stops at 60 minutes (at most 120 of Blacksmith's free minutes). Each
+step has its own time limit, and the builds are kept for the next run even
+when a step fails or runs out of time, so a first, cold run that stops
+part-way is carried on by the next one. The zip, the screenshot, the app's
+log and the test output are kept on the run's page for 14 days.
 
 From a Mac, `make check-windows` checks that the code compiles for Windows
 (no Windows needed).
