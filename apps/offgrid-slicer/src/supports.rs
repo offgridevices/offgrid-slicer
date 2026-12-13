@@ -27,9 +27,10 @@ use crate::ui_kit::segmented;
 use crate::ui_kit::{Button, Checkbox, Look, Select, Text, Tooltip};
 use crate::{rows, theme};
 
-/// The default raft: a wall raft under every supported model.
+/// The default raft: a web of thin bars joining the feet of every
+/// supported model, 0.5 mm thick.
 pub fn default_raft() -> FoundationSettings {
-    RaftShape::Wall.defaults()
+    RaftShape::Web.defaults()
 }
 
 /// Built meshes for the current scene version.
@@ -150,21 +151,19 @@ impl AutoUi {
             max_lean_deg: o.max_lean_deg.unwrap_or(rs_supports::DEFAULT_MAX_LEAN_DEG),
             plate_only: false,
             painted_only: false,
-            snap_grid: false,
-            grid_mm: GRID_MM,
+            snap_grid: o.grid_mm.is_some(),
+            grid_mm: o.grid_mm.unwrap_or(GRID_MM),
             reinforce: false,
-            brace_tall: false,
-            brace_above_mm: 20.0,
+            brace_tall: o.brace_above_mm.is_some(),
+            brace_above_mm: o.brace_above_mm.unwrap_or(20.0),
             by_load: false,
             load_presets: SupportPreset::ALL,
             island_mm2: sizing.island_mm2,
             load_mm3: sizing.overhang_mm3,
-            // Off: overhang tips are counted by the load they carry, and
-            // every extra tip is one more column the film pulls on.
-            secondary: false,
-            secondary_opts: Default::default(),
-            steadying: false,
-            steadying_opts: Default::default(),
+            secondary: o.secondary.is_some(),
+            secondary_opts: o.secondary.unwrap_or_default(),
+            steadying: o.steadying.is_some(),
+            steadying_opts: o.steadying.unwrap_or_default(),
         }
     }
 }
@@ -1905,7 +1904,7 @@ fn clear(app: &mut App, object: Option<u64>) {
 /// supports use, so it chooses by the supports the user will get).
 /// How much closer tips stand under large flat overhangs (a share of the
 /// usual spacing).
-pub(crate) const REINFORCE_SHARE: f64 = 0.7;
+pub(crate) const REINFORCE_SHARE: f64 = rs_supports::FLAT_SHARE * 0.75;
 /// The grid spacing automatic supports start with.
 pub(crate) const GRID_MM: f64 = 5.0;
 
@@ -2053,14 +2052,18 @@ fn place_auto(app: &mut App, ctx: &egui::Context, objects: &[u64], follow_up: bo
     if work.is_empty() {
         return;
     }
-    // With other models on the plate, supports are fitted among them all.
+    // With other models on the plate, supports are fitted among them all;
+    // but not while Prepare everything runs: it arranges the plate next,
+    // so each model is supported on its own, and the same model gets the
+    // same supports wherever it happened to stand.
     let models = app
         .scene
         .objects
         .iter()
         .filter(|o| o.visible && o.kind == ObjectKind::Model)
         .count();
-    let among = (models > 1).then(|| (ground(app), ground_owners(app)));
+    let among =
+        (models > 1 && !crate::magic::running(app)).then(|| (ground(app), ground_owners(app)));
     let n = work.len() as f64;
     app.work_job = Some(Job::spawn("Placing supports", ctx, move |ctl| {
         let t0 = Instant::now();

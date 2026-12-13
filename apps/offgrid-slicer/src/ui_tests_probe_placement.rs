@@ -1011,9 +1011,6 @@ fn plate_rounded(h: &Harness) -> String {
 /// P pressed twice: the second starts over from the recommended settings
 /// and comes to the same plate (to rounding).
 #[test]
-// The same model tilted the same way gets a slightly different number of
-// supports at another place on the plate, and arranging moves it again.
-#[ignore = "waits for support placement that doesn't depend on XY position"]
 fn p_twice_comes_to_the_same_plate() {
     let mut h = Harness::new();
     h.add_tee();

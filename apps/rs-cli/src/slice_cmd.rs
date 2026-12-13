@@ -438,8 +438,11 @@ fn auto_supports(
     let opts = rs_supports::AutoSupportOptions {
         layer_mm,
         plate_mm: Some(plate_mm),
-        brace_above_mm: args.brace_above_mm,
         ..rs_supports::AutoSupportOptions::for_preset(preset)
+    };
+    let opts = rs_supports::AutoSupportOptions {
+        brace_above_mm: args.brace_above_mm.or(opts.brace_above_mm),
+        ..opts
     };
     let opts = rs_supports::AutoSupportOptions {
         max_lean_deg: match args.lean_deg {
@@ -452,8 +455,8 @@ fn auto_supports(
     let cancel = AtomicBool::new(false);
     let auto = rs_supports::auto_supports(&all, &bvh, None, &opts, &|_| {}, &cancel)
         .map_err(|e| e.to_string())?;
-    // The app's default raft: a wall raft under the supports.
-    let raft = (!args.no_raft).then(|| rs_supports::RaftShape::Wall.defaults());
+    // The app's default raft: a web of thin bars between the feet.
+    let raft = (!args.no_raft).then(|| rs_supports::RaftShape::Web.defaults());
     let build = rs_supports::BuildOptions {
         fallback: opts.settings.clone(),
         raft: raft

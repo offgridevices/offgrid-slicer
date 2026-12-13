@@ -59,10 +59,7 @@ fn audit_shapes_are_held_as_loaded_and_oriented() {
                 q.short_of_tips.len(),
                 q.worst_tip_load.ratio
             );
-            // Oriented, the cup stands on a point whose short first island
-            // gets one tip where its length needs two: this waits for
-            // support placement that counts tips for such islands.
-            if !q.sound() && !(orient && name == "cup") {
+            if !q.sound() {
                 failures.push(format!("{name} oriented={orient}: {q:?}"));
             }
         }
