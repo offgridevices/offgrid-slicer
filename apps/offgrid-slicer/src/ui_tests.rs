@@ -7985,9 +7985,29 @@ mod tests {
     }
 
     #[test]
-    fn auto_orient_tries_supports_and_reports_them() {
+    fn auto_orient_reports_the_area_needing_supports() {
         let mut h = Harness::new();
         let id = h.add_tee();
+        h.click("Orientation");
+        h.click("Auto-orient");
+        h.settle();
+        let msg = h.app.message.clone().map(|m| m.0).unwrap_or_default();
+        assert!(
+            msg.starts_with("Oriented (standard): overhangs")
+                && msg.contains("orientations compared"),
+            "{msg}"
+        );
+        // The T no longer stands as loaded (slab up on its column).
+        let rot = h.app.placements[&id].rot;
+        assert!(rot.iter().any(|a| a.abs() > 1.0), "{rot:?}");
+        h.picture("auto-orient");
+    }
+
+    #[test]
+    fn other_orient_goals_try_supports_and_report_them() {
+        let mut h = Harness::new();
+        h.add_tee();
+        h.app.orient.preset = rs_orient::Preset::MinimiseSupports;
         h.click("Orientation");
         h.click("Auto-orient");
         h.settle();
@@ -7996,10 +8016,6 @@ mod tests {
             msg.starts_with("Oriented: about") && msg.contains("tried with supports"),
             "{msg}"
         );
-        // The T no longer stands as loaded (slab up on its column).
-        let rot = h.app.placements[&id].rot;
-        assert!(rot.iter().any(|a| a.abs() > 1.0), "{rot:?}");
-        h.picture("auto-orient");
     }
 
     #[test]

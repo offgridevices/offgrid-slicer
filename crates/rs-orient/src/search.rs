@@ -12,11 +12,28 @@ use crate::features::{FeatureVector, MeasureParams, Metrics, Prepared, Scale, fi
 use crate::fit::{Outline, Room};
 use crate::model::{Heuristic, OrientModel, Preset};
 use crate::rotation::{down_for_rotation, euler_deg, rotation_for_down};
+use crate::standard::{Standard, first_best};
 use crate::trial::{FINAL_TRIALS, MEASURABLY_LESS, QUICK_STEP_MM, Trial, TrialOptions, run_trial};
+
+/// How [`auto_orient`] chooses the way up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Method {
+    /// The standard rule ([`crate::standard`]): a short list of ways up in
+    /// the model's principal frame, the one leaving the least area needing
+    /// support. Fast on any mesh; `model`, `trial` and the sweep settings
+    /// are not used.
+    #[default]
+    Standard,
+    /// A sweep over the sphere scored by `model`, refined, then (with
+    /// `trial`) trial supports on the best few.
+    Search,
+}
 
 /// Auto-orient settings.
 #[derive(Clone)]
 pub struct OrientOptions {
+    /// How the way up is chosen.
+    pub method: Method,
     /// Downward surfaces tilted less than this from horizontal need supports
     /// (the resin profile's support angle).
     pub overhang_angle_deg: f64,
@@ -48,6 +65,7 @@ pub struct OrientOptions {
 impl std::fmt::Debug for OrientOptions {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("OrientOptions")
+            .field("method", &self.method)
             .field("overhang_angle_deg", &self.overhang_angle_deg)
             .field("lift_mm", &self.lift_mm)
             .field("sphere_candidates", &self.sphere_candidates)
@@ -65,6 +83,7 @@ impl std::fmt::Debug for OrientOptions {
 impl Default for OrientOptions {
     fn default() -> Self {
         Self {
+            method: Method::default(),
             overhang_angle_deg: 45.0,
             lift_mm: 5.0,
             sphere_candidates: 256,
@@ -111,6 +130,8 @@ pub struct OrientResult {
     /// Distinct orientations that got trial supports (0 without the trial
     /// step).
     pub trials: usize,
+    /// How it was chosen.
+    pub method: Method,
     /// Name of the scorer used.
     pub model: String,
 }
@@ -249,6 +270,9 @@ impl Orienter {
             }
         };
         check()?;
+        if self.opts.method == Method::Standard {
+            return self.run_standard(progress, check);
+        }
         let original = self.evaluate_rotation(&Mat4::IDENTITY)?;
         let mut downs = fibonacci_sphere(self.opts.sphere_candidates.max(6));
         downs.extend(self.prepared.flat_normals(self.opts.flat_face_candidates));
@@ -313,7 +337,64 @@ impl Orienter {
             original,
             candidates_evaluated: self.evaluated.load(Ordering::Relaxed),
             trials,
+            method: Method::Search,
             model: self.model.name(),
+        })
+    }
+
+    /// [`Method::Standard`]: the first way up of the standard list with the
+    /// least area needing support, of those that fit the room when any do.
+    /// The best and the orientation as given are measured on the full mesh
+    /// for the result; their scores are the rule's areas (mm²).
+    fn run_standard(
+        &self,
+        progress: &(dyn Fn(f64) + Sync),
+        check: impl Fn() -> Result<(), OrientError>,
+    ) -> Result<OrientResult, OrientError> {
+        let rule = Standard::new(
+            &self.prepared,
+            self.opts.overhang_angle_deg,
+            self.opts.lift_mm > 0.0,
+        );
+        let ranked = rule.ranked();
+        self.evaluated.fetch_add(ranked.len(), Ordering::Relaxed);
+        progress(0.6);
+        check()?;
+        let fitting: Vec<(Vec3, f64)> = ranked
+            .iter()
+            .copied()
+            .filter(|&(up, _)| self.fits(&rotation_for_down(-up)))
+            .collect();
+        let pool = if fitting.is_empty() {
+            &ranked
+        } else {
+            &fitting
+        };
+        let (up, area) = first_best(pool)
+            .map(|i| pool[i])
+            .ok_or(OrientError::EmptyMesh)?;
+        let mut best = self.evaluate_downs(&[-up])?.remove(0);
+        best.score = area;
+        best.terms = None;
+        let mut original = self.evaluate_rotation(&Mat4::IDENTITY)?;
+        original.score = rule.score(-original.down);
+        original.terms = None;
+        progress(0.9);
+        let rotation = match (&self.outline, self.opts.room) {
+            (Some(o), Some(room)) => o
+                .fitting_rotation(&best.rotation, room)
+                .unwrap_or(best.rotation),
+            _ => best.rotation,
+        };
+        Ok(OrientResult {
+            rotation,
+            euler_deg: euler_deg(&rotation),
+            best,
+            original,
+            candidates_evaluated: self.evaluated.load(Ordering::Relaxed),
+            trials: 0,
+            method: Method::Standard,
+            model: "standard".into(),
         })
     }
 
