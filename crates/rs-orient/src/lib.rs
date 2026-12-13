@@ -2,7 +2,16 @@
 //!
 //! # Auto-orient
 //!
-//! [`auto_orient`] searches down directions (the model-frame direction that
+//! [`auto_orient`] chooses the way up by one of two [`Method`]s.
+//!
+//! **Standard** (the default; [`standard`]): a short list of ways up in the
+//! model's principal frame (its axes, the twelve 45° tilts between them and
+//! its largest flat areas face down), and the first leaving the least
+//! surface needing support wins. It prefers about 45° tilts, which cut the
+//! peel area of flat parts and keep support marks off them, and takes a few
+//! seconds even on a half-million-triangle figure.
+//!
+//! **Search**: it searches down directions (the model-frame direction that
 //! will face the build plate): a Fibonacci sphere, the normals of the
 //! largest flat areas, and the current orientation; then it refines the best
 //! few with a local pattern search down to 0.5°. Each candidate is measured
@@ -59,12 +68,13 @@ pub mod fit;
 mod model;
 pub mod rotation;
 mod search;
+pub mod standard;
 pub mod trial;
 
 pub use features::{FEATURE_COUNT, FEATURE_NAMES, FeatureVector, Metrics, PLATE_CONTACT_MM, Scale};
 pub use fit::{Outline, Room};
 pub use model::{Heuristic, OrientModel, Preset};
-pub use search::{Evaluation, OrientOptions, OrientResult, Orienter, auto_orient};
+pub use search::{Evaluation, Method, OrientOptions, OrientResult, Orienter, auto_orient};
 pub use trial::{CUP_COST, MEASURABLY_LESS, Safety, Trial, TrialOptions, trial_cost};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
