@@ -1109,6 +1109,7 @@ OffGrid Slicer	OffGrid Slicer
 OffGrid Slicer Library	Библиотека OffGrid Slicer
 OffGrid Slicer batch report	Отчёт пакетной обработки OffGrid Slicer
 OffGrid Slicer did not close normally last time.	В прошлый раз OffGrid Slicer закрылся некорректно.
+OffGrid Slicer {} is out, but not for this PC yet	Вышел OffGrid Slicer {}, но пока не для этого ПК
 OffGrid Slicer: a local, offline slicer for MSLA printers.	OffGrid Slicer: локальный автономный слайсер для MSLA-принтеров.
 Offer the last plates at start	Предлагать последние платформы при запуске
 Offer to reload models when their file changes	Предлагать перезагрузить модели при изменении их файла
@@ -1807,6 +1808,7 @@ The inside that Print settings leave unlit is closed, so resin stays trapped in 
 The kind of file the printer prints from	Тип файла, с которого печатает принтер
 The largest size an island's part reaches gets the extra tips; with sizing by load, that size's style too.	Дополнительные кончики получает наибольший размер, которого достигает часть острова; при размере по нагрузке — и его стиль.
 The light cures only where the printer's screen is clear: it shows nothing unless a picture is on it	Свет засвечивает только там, где экран принтера прозрачен: без изображения он ничего не пропускает
+The live camera isn't on Windows yet	Камера в реальном времени пока недоступна в Windows
 The log folder, in Finder	Папка журналов в Finder
 The model changed during the repair; try again	Модель изменилась во время ремонта; повторите
 The model is gone	Модель исчезла
@@ -1889,6 +1891,7 @@ Tip chamfer	Фаска кончика
 Tip length	Длина кончика
 Tips this short show at most {} mm wide; make them longer	Такие короткие наконечники показываются шириной не больше {} мм; удлините их
 Title bar	Строка заголовка
+To update by hand, paste this into PowerShell: {}	Чтобы обновить вручную, вставьте это в PowerShell: {}
 Too fine for a model this big: raise Precision under More hollowing settings	Слишком мелко для такой большой модели: увеличьте Точность в разделе Больше настроек выдалбливания
 Took	Длительность
 Took the mask from {}: check it, then Save the printer	Маска взята из {}: проверьте её, затем сохраните принтер
@@ -2668,6 +2671,7 @@ could not run curl: {}	не удалось запустить curl: {}
 could not start the installer: {}	не удалось запустить установщик: {}
 it isn't running from its app in a folder	оно запущено не из своего приложения в папке
 it was renamed ({}): name it OffGrid Slicer.app again	его переименовали ({}): верните имя OffGrid Slicer.app
+its folder was renamed ({}): name it OffGrid Slicer again	его папку переименовали ({}): верните ей имя OffGrid Slicer
 its installer is missing: download it again from offgridevices.com/slicer	нет его установщика: скачайте его снова с offgridevices.com/slicer
 no answer from GitHub ({})	GitHub не ответил ({})
 see update-last.log in the log folder	см. update-last.log в папке журналов

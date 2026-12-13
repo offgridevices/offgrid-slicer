@@ -1,0 +1,110 @@
+# OffGrid Slicer on a real Windows PC (GitHub's Windows Server runner):
+# build the app, run every test, open the built app and check it answers
+# (a picture of it is kept), pack the zip people would download and check
+# the Windows installer installs, updates and removes it. The
+# zip, the picture and the logs are kept on the run's page for 14 days.
+# Publishes nothing. See docs/install-plan.md.
+name: Windows
+
+on:
+  push:
+    branches: [feat/windows]
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust (the version in rust-toolchain.toml)
+        run: |
+          rustup show active-toolchain
+          if ($LASTEXITCODE -ne 0) { rustup toolchain install }
+          rustc --version
+
+      - name: Libraries and builds kept from an earlier run
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
+          restore-keys: windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
+
+      - name: Libraries (each checked against Cargo.lock)
+        run: cargo fetch --locked
+
+      - name: Build the app
+        id: build
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $env:OFFGRID_SLICER_RELEASE = "$version-${{ github.run_number }}"
+          "OFFGRID_SLICER_RELEASE=$env:OFFGRID_SLICER_RELEASE" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          cargo build --locked --release -p offgrid-slicer
+
+      - name: Open the built app and check it answers
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke-windows.ps1 -Out target\smoke
+
+      - name: Pack the zip
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-windows.ps1
+
+      - name: Check the installer against this zip (from a pretend web site)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-installer-windows.ps1
+
+      - name: Keep the zip on this run's page
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: offgrid-slicer-windows
+          path: |
+            target/dist/version.txt
+            target/dist/download/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Keep the smoke run's picture and logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-smoke
+          path: target/smoke/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Clippy, as Windows sees the code
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Every test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: cargo test --locked --workspace --no-fail-fast
+
+      # Kept even when a check failed, so the next run builds only what changed.
+      - name: Keep libraries and builds for the next run
+        if: ${{ always() && steps.build.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}

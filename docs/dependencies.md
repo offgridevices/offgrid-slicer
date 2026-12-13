@@ -20,6 +20,7 @@ Proposed 2026-12-04. Checked against the RustSec advisory database (commit 77203
 | log 0.4.35 | Messages for the app's log files (Settings › Logs), from the app and its printer and camera parts; the app writes the files itself. Already in the app through the windowing library at this version, so nothing new is downloaded; only its `std` part is switched on; added 2026-12-06 |
 | getrandom 0.4.3 | Random numbers from the operating system (printer connection IDs, the agent key on Windows). Replaces reading `/dev/urandom`, which Windows does not have. No optional parts switched on; added 2026-12-08 |
 | windows-sys 0.61.2 | Windows only: Microsoft's own bindings to Windows' functions, used in one small file (`crates/rs-windows/src/win.rs`) for USB serial ports, removable drives, keeping the PC awake during a USB print and the time zone. Already part of the windowing library on Windows at this version, so nothing new is downloaded; only those six areas are switched on; added 2026-12-08 |
+| embed-resource 3.0.12 | Windows builds only, at build time (nothing of it is in the app): puts the icon, name and version inside `offgrid-slicer.exe` with Microsoft's resource compiler, so File Explorer, the taskbar and Alt+Tab show them. Brings toml, vswhom (finds the C++ build tools) and winreg (on windows-sys, already here); added 2026-12-13 |
 
 ## Everything they pull in on Apple Silicon Macs (158 packages)
 

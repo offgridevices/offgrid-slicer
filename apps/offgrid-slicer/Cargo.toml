@@ -42,6 +42,12 @@ rustix = { workspace = true, features = ["std", "fs", "termios", "pty", "time"] 
 [target.'cfg(windows)'.dependencies]
 rs-windows.workspace = true
 
+# Windows builds only (build scripts run on the building PC, which for a
+# Windows .exe is Windows): the icon, version and name inside the .exe,
+# as File Explorer, the taskbar and Alt+Tab show them.
+[target.'cfg(windows)'.build-dependencies]
+embed-resource.workspace = true
+
 [target.'cfg(target_os = "macos")'.dependencies]
 # The displays, to show layers on a USB printer's screen.
 core-graphics.workspace = true

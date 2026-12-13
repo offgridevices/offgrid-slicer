@@ -30,9 +30,10 @@ fn release(this: &str, url: String) -> Harness {
         std::process::id(),
         this.replace('.', "_")
     ));
-    let app = dir.join("OffGrid Slicer.app");
-    std::fs::create_dir_all(app.join("Contents/Resources")).unwrap();
-    std::fs::write(app.join("Contents/Resources/install.sh"), "exit 0\n").unwrap();
+    let app = dir.join(crate::updates::APP_FOLDER_NAME);
+    let script = crate::updates::bundled_installer(&app);
+    std::fs::create_dir_all(script.parent().unwrap()).unwrap();
+    std::fs::write(script, "exit 0\n").unwrap();
     h.app.updates.this_app = Some(app);
     h
 }
@@ -50,7 +51,7 @@ fn after_check(h: &mut Harness) {
     panic!("the update check never finished");
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 #[test]
 fn a_release_finds_a_newer_one_at_launch_and_the_button_updates_it() {
     let mut h = release("0.1.0-57", serve(200, &latest_json("0.1.0-58")));
@@ -101,7 +102,7 @@ fn cancelling_for_unsaved_work_puts_the_update_off() {
     assert!(h.has("Update to the latest version"), "the button stays");
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 #[test]
 fn up_to_date_shows_no_button_and_about_says_so() {
     let mut h = release("0.1.0-58", serve(200, &latest_json("0.1.0-58")));
@@ -121,7 +122,7 @@ fn up_to_date_shows_no_button_and_about_says_so() {
     assert!(h.has("This is the newest version."));
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 #[test]
 fn about_offers_the_same_update_and_says_when_it_cannot_check() {
     let mut h = release("0.1.0-57", serve(200, &latest_json("0.1.0-58")));
@@ -165,7 +166,7 @@ fn a_copy_that_cannot_update_itself_says_why() {
 }
 
 /// The daily look: once a day while switched on, never when off.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 #[test]
 fn the_automatic_look_is_daily_and_can_be_turned_off() {
     let mut h = release("0.1.0-58", serve(200, &latest_json("0.1.0-58")));
@@ -212,7 +213,7 @@ fn a_source_build_never_goes_online() {
     assert!(err.is_err(), "{err:?}");
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 #[test]
 fn agents_check_switch_and_install_updates() {
     let mut h = release("0.1.0-57", serve(200, &latest_json("0.1.0-58")));
@@ -248,7 +249,7 @@ fn nobody_there() -> String {
 
 /// Offline, or the releases not there (a private repository answers 404):
 /// the daily look says nothing and shows no button.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 #[test]
 fn offline_or_no_releases_means_no_button_and_no_message() {
     for url in [nobody_there(), serve(404, "Not Found")] {
