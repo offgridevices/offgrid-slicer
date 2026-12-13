@@ -75,6 +75,10 @@ fn notes_on_placement_are_not_counted_as_left_unsupported() {
     let mut h = Harness::new();
     h.add_mesh(mesh);
     h.click("1  Prepare");
+    // Extra tips under heavy islands, which say how many they placed.
+    h.click("More automatic settings");
+    h.click("More tips under heavy islands");
+    h.step(Vec::new());
     h.click("Selected model");
     h.settle();
     let notes = &h.app.supports.auto_notes;
