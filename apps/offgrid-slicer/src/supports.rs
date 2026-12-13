@@ -1054,32 +1054,58 @@ fn refit_later(app: &mut App, object: u64, refit: Refit) {
 }
 
 /// Give model `to` copies of `supports` (which held up a model with
-/// transform `from_t`), moved to its transform `to_t`. Supports that stood
-/// on other supports are left out, as their parents are not copied.
+/// transform `from_t`), moved to its transform `to_t`: branches and braces
+/// too, linked to the copies of the supports they stand on. One whose
+/// parent is not among `supports` is left out (and so are any standing on
+/// it).
 pub fn paste(app: &mut App, supports: &[ParametricSupport], to: u64, from_t: &Mat4, to_t: &Mat4) {
     let Some(inv) = from_t.inverse_affine() else {
         return;
     };
     let delta = *to_t * inv;
-    let mut copies: Vec<ParametricSupport> = supports
-        .iter()
-        .filter(|s| s.parent_tip_id.is_none() && s.parent_base_id.is_none())
-        .cloned()
-        .collect();
-    for s in &mut copies {
+    // Keep only those whose parents are kept, until none drops out.
+    let mut kept: Vec<&ParametricSupport> = supports.iter().collect();
+    loop {
+        let ids: HashSet<&str> = kept.iter().map(|s| s.id.as_str()).collect();
+        let has = |p: &Option<String>| p.as_deref().is_none_or(|p| ids.contains(p));
+        let before = kept.len();
+        kept.retain(|s| has(&s.parent_tip_id) && has(&s.parent_base_id));
+        if kept.len() == before {
+            break;
+        }
+    }
+    let mut new_ids: HashMap<String, String> = HashMap::new();
+    let mut copies: Vec<ParametricSupport> = Vec::with_capacity(kept.len());
+    for old in kept {
+        let mut s = old.clone();
+        // Ids count up: each is new to the plate and to the other copies.
         s.id = app.supports.new_id(&app.scene.supports);
+        new_ids.insert(old.id.clone(), s.id.clone());
+        copies.push(s);
+    }
+    for s in &mut copies {
+        let relink = |p: &mut Option<String>| {
+            if let Some(id) = p.as_mut()
+                && let Some(new) = new_ids.get(id.as_str())
+            {
+                *id = new.clone();
+            }
+        };
+        relink(&mut s.parent_tip_id);
+        relink(&mut s.parent_base_id);
         s.object_id_tip = Some(obj_key(to));
         s.tip = apply(&delta, s.tip);
         s.tip_normal = apply_normal(&delta, s.tip_normal);
         if s.base_on_model {
             s.object_id_base = Some(obj_key(to));
             s.base = apply(&delta, s.base);
+            s.base_normal = apply_normal(&delta, s.base_normal);
         } else {
             let b = apply(&delta, [s.base[0], s.base[1], 0.0]);
             s.base = [b[0], b[1], s.base[2]];
         }
-        app.scene.supports.push(s.clone());
     }
+    app.scene.supports.extend(copies);
     app.supports.reseat.insert(to);
 }
 
@@ -1223,6 +1249,8 @@ fn reseat(app: &mut App, object: u64) -> usize {
                         &p,
                         &build_options(app, object_of(&p)),
                     )
+                    // Clear of the model in its new pose.
+                    .filter(|b| rs_supports::support_fits(b, &bvh, None))
                 });
                 let placed = match on_parent {
                     Some(p) => Some(p),
