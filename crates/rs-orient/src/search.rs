@@ -357,7 +357,6 @@ impl Orienter {
             self.opts.lift_mm > 0.0,
         );
         let ranked = rule.ranked();
-        self.evaluated.fetch_add(ranked.len(), Ordering::Relaxed);
         progress(0.6);
         check()?;
         let fitting: Vec<(Vec3, f64)> = ranked
@@ -391,7 +390,7 @@ impl Orienter {
             euler_deg: euler_deg(&rotation),
             best,
             original,
-            candidates_evaluated: self.evaluated.load(Ordering::Relaxed),
+            candidates_evaluated: ranked.len(),
             trials: 0,
             method: Method::Standard,
             model: "standard".into(),

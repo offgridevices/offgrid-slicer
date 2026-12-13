@@ -245,7 +245,7 @@ fn standard_tilts_a_box_by_the_overhang_angle() {
 #[test]
 #[ignore = "timing guard: run in release"]
 fn standard_orients_a_big_mesh_quickly() {
-    let mut figure = rs_mesh::sphere(40.0, 708);
+    let mut figure = rs_mesh::shapes::sphere(40.0, 708);
     figure.transform(&rs_mesh::Mat4::scale(Vec3::new(0.6, 0.8, 1.9)));
     figure.append(&cuboid(
         Vec3::new(-30.0, -30.0, -4.0),
