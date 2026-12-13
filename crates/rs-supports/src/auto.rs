@@ -121,19 +121,24 @@ pub struct AutoSupportOptions {
     pub keep_out: Vec<([f64; 3], [f64; 3], f64)>,
 }
 
+/// How far apart tips stand under large flat roofs, as a share of the
+/// preset's spacing.
+pub const FLAT_SHARE: f64 = 0.6;
+
 impl AutoSupportOptions {
     /// Defaults for a preset: light supports sparse, heavy ones dense.
     ///
-    /// Tips stand on an even pattern (closer under flat roofs), with more
+    /// Tips stand on an even pattern (under flat roofs [`FLAT_SHARE`] as
+    /// far apart: 1.8 mm for Medium), with more
     /// under heavy islands and a few steadying steep undersides; the
     /// supports standing on the plate gather at the nodes of a 5 mm grid
     /// fixed to the model, one braced column per node; and where a part's
     /// tips would not hold the film's pull, the load budget adds tips.
     pub fn for_preset(preset: SupportPreset) -> Self {
         let (spacing, min_tip, tip_mm2) = match preset {
-            SupportPreset::Light => (2.4, 1.5, 24.0),
-            SupportPreset::Medium => (2.0, 1.3, 18.0),
-            SupportPreset::Heavy => (1.8, 1.3, 10.0),
+            SupportPreset::Light => (3.6, 1.5, 24.0),
+            SupportPreset::Medium => (3.0, 1.3, 18.0),
+            SupportPreset::Heavy => (2.5, 1.3, 10.0),
         };
         Self {
             settings: preset.settings(),
@@ -151,7 +156,7 @@ impl AutoSupportOptions {
             max_lean_deg: Some(crate::DEFAULT_MAX_LEAN_DEG),
             plate_mm: None,
             grid_mm: Some(5.0),
-            flat_share: Some(0.9),
+            flat_share: Some(FLAT_SHARE),
             brace_above_mm: Some(2.0),
             sizing: None,
             budget: Some(LoadBudget {
@@ -643,13 +648,11 @@ fn place(
         .into_iter()
         .filter(|c| !held(c, &opts.settings) && !edge(c))
         .collect();
-        // Spaced evenly, the budget only adds tips for strength.
-        let places: &[Candidate] = if budget.by_area { &overhangs } else { &[] };
         let (picked, picked_steep) = crate::budget::choose(
             model,
             budget,
             &fixed,
-            places,
+            &overhangs,
             &steep,
             &|c: &Candidate| load(c.normal, &opts.settings),
             &spacing_at,
@@ -666,6 +669,12 @@ fn place(
         }
         for k in picked_steep {
             chosen.push((steep[k], Kind::Overhang, 0));
+        }
+        if !budget.by_area && !picked.is_empty() {
+            notes.push(format!(
+                "{} more tips hold parts their evenly spaced tips could not",
+                picked.len()
+            ));
         }
         for k in picked {
             chosen.push((overhangs[k], Kind::Overhang, 0));
@@ -827,8 +836,8 @@ fn place(
         );
         if r.pillars > 0 {
             result.notes.push(format!(
-                "{} columns stand on the {pitch} mm grid, {} tips branching off them",
-                r.pillars, r.branches
+                "{} columns stand on the {pitch} mm grid, {} tips branching off them, {} standing apart",
+                r.pillars, r.branches, r.alone
             ));
         }
     }
@@ -1379,7 +1388,6 @@ const INSET_MM: f64 = 0.5;
 /// Tips steadying steep undersides (see [`SteadyingOptions`]): points over
 /// each large enough patch of underside between the overhang angle and
 /// `max_slope_deg`, lowest first.
-
 fn steadying_candidates(
     model: &Mesh,
     st: &SteadyingOptions,
@@ -1424,7 +1432,7 @@ fn steadying_candidates(
                     let q = p0 + (p1 - p0) * u + (p2 - p0) * w;
                     let d = (q - mid).length();
                     let keep = if d > 1e-9 {
-                        (1.0 - INSET_MM / d).min(0.9).max(0.0)
+                        (1.0 - INSET_MM / d).clamp(0.0, 0.9)
                     } else {
                         0.0
                     };

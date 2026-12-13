@@ -24,6 +24,11 @@ use crate::place::{PlateFit, clear_rod, support_fits};
 /// 45° first, then flatter, to 20° from the plate.
 const FOOT_SLOPES: [f64; 4] = [1.0, 0.7, 0.5, 0.364];
 
+/// Shafts this thin or thinner may drop only [`SHORT_DROP_MM`] before
+/// their foot, mm.
+const THIN_SHAFT_MM: f64 = 1.5;
+const SHORT_DROP_MM: f64 = 0.5;
+
 /// Lowest a branch meets its pillar: this far above the pillar's foot
 /// joint, mm.
 const ABOVE_FOOT_MM: f64 = 1.0;
@@ -176,6 +181,15 @@ pub fn stand_on_grid(
             .collect();
         near.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)));
         let radius = axis.shaft_diameter_top / 2.0 + safe;
+        // A thin shaft may drop less before its foot (a short support then
+        // still branches); a wide one keeps the full drop, or its bottom
+        // hangs out past the foot.
+        let short = (axis.shaft_diameter_top <= THIN_SHAFT_MM).then_some(SHORT_DROP_MM);
+        let drops: Vec<f64> = short
+            .into_iter()
+            .filter(|&d| d < drops[0])
+            .chain(drops.iter().copied())
+            .collect();
         // The shortest drop first, at 45°, then flatter feet down to the
         // flattest a branch may lean.
         let found = near.iter().find_map(|&(_, _, p, paxis)| {

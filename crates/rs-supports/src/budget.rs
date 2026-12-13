@@ -275,7 +275,7 @@ pub(crate) fn choose(
             let c = carries[r as usize];
             let big = n >= budget.min_share * budget.tip_mm2;
             (
-                big && n > c[0],
+                budget.by_area && big && n > c[0],
                 big && n * budget.strength_margin.max(1.0) > c[1],
             )
         };
@@ -301,7 +301,11 @@ pub(crate) fn choose(
                 })
             };
             let spacing = spacing(i, c);
-            let wanted = if far {
+            let wanted = if !budget.by_area {
+                // Placed evenly already: a tip only where a piece needs it
+                // for strength.
+                needs(r, &carries).1 && !kept.any_within(c.point, min_apart)
+            } else if far {
                 !kept.any_within(c.point, spacing)
             } else {
                 // Tips for load spread over the piece; tips for strength

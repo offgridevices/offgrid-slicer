@@ -47,9 +47,9 @@ mod stack;
 mod trace;
 
 pub use auto::{
-    AutoSupportError, AutoSupportOptions, AutoSupportResult, LoadSizing, SecondaryOptions,
-    SecondarySize, SteadyingOptions, auto_supports, auto_supports_among, auto_supports_checked,
-    steadying_settings,
+    AutoSupportError, AutoSupportOptions, AutoSupportResult, FLAT_SHARE, LoadSizing,
+    SecondaryOptions, SecondarySize, SteadyingOptions, auto_supports, auto_supports_among,
+    auto_supports_checked, steadying_settings,
 };
 pub use bracing::{BraceDiagonals, BracePattern, BracingOptions, brace_supports};
 pub use branch::{ParentingOptions, ParentingReport, assign_ids, auto_parent, support_on_support};
