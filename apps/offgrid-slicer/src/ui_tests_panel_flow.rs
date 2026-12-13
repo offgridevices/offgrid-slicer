@@ -402,6 +402,15 @@ fn search_results_do_not_overlap() {
 /// The share of automatic supports standing on the plate whose feet sit
 /// on a `grid` mm grid, and how many stand on the plate.
 fn on_grid(h: &Harness, grid: f64) -> (f64, usize) {
+    // Each model's grid runs through the middle of its footprint.
+    let o = h
+        .app
+        .scene
+        .objects
+        .iter()
+        .find(|o| o.kind == rs_scene::ObjectKind::Model)
+        .expect("a model");
+    let c = o.mesh.bounds_transformed(&o.transform).center();
     let feet: Vec<[f64; 3]> = h
         .app
         .scene
@@ -411,27 +420,42 @@ fn on_grid(h: &Harness, grid: f64) -> (f64, usize) {
         .map(|s| s.base)
         .collect();
     let on = |v: f64| (v / grid - (v / grid).round()).abs() < 1e-6;
-    let n = feet.iter().filter(|b| on(b[0]) && on(b[1])).count();
+    let n = feet
+        .iter()
+        .filter(|b| on(b[0] - c.x) && on(b[1] - c.y))
+        .count();
     (n as f64 / feet.len().max(1) as f64, feet.len())
 }
 
-/// Snapping shows its grid on the plate, and a new spacing moves the
-/// supports onto the new grid at once.
+/// Automatic supports stand on a grid fixed to each model; its lines show
+/// on the plate while its spacing is under the pointer, and a new spacing
+/// moves the supports onto the new grid at once.
 #[test]
 fn the_snap_grid_shows_and_its_spacing_moves_the_supports() {
     let mut h = Harness::new();
     prepared(&mut h);
     h.click("Selected model");
     h.settle();
-    let (_, feet) = on_grid(&h, 5.0);
+    let (snapped, feet) = on_grid(&h, 5.0);
     assert!(feet > 0, "supports stand on the plate");
+    assert!(
+        snapped >= 0.25,
+        "the feet stand on the 5 mm grid: {snapped}"
+    );
     assert_eq!(
         crate::plate_grid::shown(&h.app),
         None,
-        "no grid until asked"
+        "no lines until asked"
     );
 
     h.click("Bracing and plate grid");
+    h.reveal("Plate grid spacing");
+    let spacing = number_box(&h, "Plate grid spacing");
+    h.step(vec![Event::PointerMoved(spacing.center())]);
+    h.step(Vec::new());
+    assert_eq!(crate::plate_grid::shown(&h.app), Some(5.0));
+    assert!(crate::plate_grid::draw_item(&mut h.app).is_some_and(|d| d.lines));
+
     // The checkbox itself, not the explainer card that hovering it opens
     // with the same title.
     h.reveal("Snap automatic supports to the grid");
@@ -442,18 +466,16 @@ fn the_snap_grid_shows_and_its_spacing_moves_the_supports() {
         .map(|(_, r)| *r)
         .min_by(|a, b| a.left().total_cmp(&b.left()))
         .expect("the snap checkbox");
-    let (unsnapped, _) = on_grid(&h, 5.0);
     h.click_at(snap.center());
     h.settle();
-    assert_eq!(crate::plate_grid::shown(&h.app), Some(5.0));
-    assert!(crate::plate_grid::draw_item(&mut h.app).is_some_and(|d| d.lines));
-    // Each grid point takes one foot, so not every foot finds one; but
-    // the feet move onto the grid.
-    let (share, _) = on_grid(&h, 5.0);
+    assert!(!h.app.supports.auto.snap_grid);
+    let (unsnapped, _) = on_grid(&h, 5.0);
     assert!(
-        share >= 0.25 && share > unsnapped + 0.2,
-        "the supports moved onto the 5 mm grid: {unsnapped} -> {share}"
+        snapped > unsnapped + 0.2,
+        "off the grid, the feet stand where they fall: {snapped} -> {unsnapped}"
     );
+    h.click_at(snap.center());
+    h.settle();
     let (before_8, _) = on_grid(&h, 8.0);
 
     h.agent_ok(
@@ -461,7 +483,6 @@ fn the_snap_grid_shows_and_its_spacing_moves_the_supports() {
         serde_json::json!({ "name": "Plate grid spacing", "value": 8.0 }),
     );
     h.settle();
-    assert_eq!(crate::plate_grid::shown(&h.app), Some(8.0));
     let (share, _) = on_grid(&h, 8.0);
     assert!(
         share >= 0.25 && share > before_8 + 0.1,

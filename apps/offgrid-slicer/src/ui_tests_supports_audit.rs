@@ -120,9 +120,22 @@ fn support_check_comes_with_automatic_supports_and_on_demand() {
     );
     assert!(crate::panels::export_checks(&mut h.app).is_empty());
 
-    // Half the supports gone: the check no longer holds.
-    let keep = h.app.scene.supports.len() / 2;
-    h.app.scene.supports.truncate(keep);
+    // Half the tips gone (with the braces and branches on them): the check
+    // no longer holds.
+    let tips: Vec<String> = h
+        .app
+        .scene
+        .supports
+        .iter()
+        .filter(|s| s.parent_tip_id.is_none())
+        .map(|s| s.id.clone())
+        .collect();
+    let gone: std::collections::HashSet<&str> =
+        tips[tips.len() / 2..].iter().map(String::as_str).collect();
+    let on_gone = |p: &Option<String>| p.as_deref().is_some_and(|p| gone.contains(p));
+    h.app.scene.supports.retain(|s| {
+        !gone.contains(s.id.as_str()) && !on_gone(&s.parent_tip_id) && !on_gone(&s.parent_base_id)
+    });
     h.app.changed();
     h.step(Vec::new());
     let state = h.agent_ok("get_state", serde_json::json!({}));

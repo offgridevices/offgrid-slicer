@@ -917,14 +917,14 @@ fn auto_orient_of_a_supported_model() {
         .scene
         .supports
         .iter()
-        .filter(|s| s.tip_normal[2] > 0.3)
+        .filter(|s| s.parent_tip_id.is_none() && s.tip_normal[2] > 0.3)
         .count();
     let down0 = h
         .app
         .scene
         .supports
         .iter()
-        .filter(|s| s.tip_normal[2] < -0.3)
+        .filter(|s| s.parent_tip_id.is_none() && s.tip_normal[2] < -0.3)
         .count();
     eprintln!("before orienting: tips up {up0}, down {down0} of {n}");
     orient(&mut h, id);
@@ -935,7 +935,7 @@ fn auto_orient_of_a_supported_model() {
         .scene
         .supports
         .iter()
-        .filter(|s| s.tip_normal[2] > 0.3)
+        .filter(|s| s.parent_tip_id.is_none() && s.tip_normal[2] > 0.3)
         .map(|s| s.id.clone())
         .collect();
     eprintln!(

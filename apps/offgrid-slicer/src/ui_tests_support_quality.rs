@@ -142,7 +142,11 @@ fn places(h: &Harness) -> Vec<String> {
         .scene
         .supports
         .iter()
-        .map(|s| format!("{:.2?} {:.2?}", s.tip, s.base))
+        // Rounded first: a place a hair either side of 0 reads the same.
+        .map(|s| {
+            let r = |v: [f64; 3]| v.map(|x| (x * 100.0).round() / 100.0 + 0.0);
+            format!("{:.2?} {:.2?}", r(s.tip), r(s.base))
+        })
         .collect();
     v.sort();
     v
@@ -200,7 +204,17 @@ fn deleting_a_support_deletes_the_copies_stacked_on_it() {
     h.add_tee();
     auto(&mut h);
     let n = h.app.scene.supports.len();
-    let first = h.app.scene.supports[0].clone();
+    // One nothing stands on (deleting a support deletes those on it too).
+    let all = &h.app.scene.supports;
+    let held = |id: &String| {
+        all.iter()
+            .any(|s| s.parent_tip_id.as_ref() == Some(id) || s.parent_base_id.as_ref() == Some(id))
+    };
+    let first = all
+        .iter()
+        .find(|s| s.parent_tip_id.is_none() && !held(&s.id))
+        .unwrap()
+        .clone();
     for k in 0..2 {
         let mut copy = first.clone();
         copy.id = format!("copy-{k}");

@@ -259,9 +259,18 @@ fn an_edit_rebuilds_only_the_supports_it_touched() {
     let n = h.app.scene.supports.len();
     h.step(Vec::new());
     assert_eq!(h.app.supports.caches.rebuilt, 0, "nothing changed");
-    // One support moved: it alone.
+    // One support moved, with nothing standing on it: it alone.
+    let all = &h.app.scene.supports;
+    let held = |id: &String| {
+        all.iter()
+            .any(|s| s.parent_tip_id.as_ref() == Some(id) || s.parent_base_id.as_ref() == Some(id))
+    };
+    let alone = all
+        .iter()
+        .position(|s| s.parent_tip_id.is_none() && s.parent_base_id.is_none() && !held(&s.id))
+        .expect("a support nothing stands on");
     h.app.checkpoint();
-    h.app.scene.supports[1].tip[0] += 0.5;
+    h.app.scene.supports[alone].tip[0] += 0.5;
     h.app.changed();
     h.step(Vec::new());
     assert_eq!(h.app.supports.caches.rebuilt, 1);
