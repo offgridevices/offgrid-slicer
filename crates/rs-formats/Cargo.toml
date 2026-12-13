@@ -1,0 +1,18 @@
+[package]
+name = "rs-formats"
+description = "MSLA printer file formats (GOO V3 first): readers, writers and layer-image codecs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rs-core.workspace = true
+rs-mesh.workspace = true
+miniz_oxide.workspace = true
+rayon.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

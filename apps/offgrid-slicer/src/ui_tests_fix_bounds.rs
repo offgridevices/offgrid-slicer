@@ -1,0 +1,450 @@
+//! Placement tools, arrange, and parts outside the printable space
+//! (PLACEMENT-2, 3, 6, 8, 9, 12; SLICING-1, 2), as a person and an agent
+//! use them. Several tests began as the test campaign's probes
+//! (`ui_tests_probe_placement.rs`, `ui_tests_probe_slicing.rs`).
+
+use eframe::egui::{Key, Modifiers};
+use serde_json::json;
+
+use crate::app::Screen;
+use crate::ui_tests::Harness;
+
+// ----- helpers -----------------------------------------------------------------
+
+fn bounds(h: &Harness, id: u64) -> rs_mesh::Aabb {
+    h.app.scene.object(id).unwrap().world_bounds()
+}
+
+fn msg(h: &Harness) -> String {
+    h.app.message.clone().map(|m| m.0).unwrap_or_default()
+}
+
+fn undo_steps(h: &Harness) -> usize {
+    h.app.history().iter().filter(|(_, k)| *k < 0).count()
+}
+
+fn fresh(h: &Harness) -> bool {
+    h.app
+        .sliced
+        .as_ref()
+        .is_some_and(|s| s.version == h.app.version)
+}
+
+/// A fresh, empty folder of its own for one test.
+fn folder(name: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("rs-fix-bounds-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+/// Open the Export step and wait for whatever slicing it starts.
+fn to_export(h: &mut Harness) {
+    h.click("2  Preview");
+    h.settle();
+    let t0 = std::time::Instant::now();
+    while h.app.slice_job.is_some() {
+        assert!(
+            t0.elapsed().as_secs() < crate::ui_tests::HANG_SECS,
+            "slicing never ended"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        h.step(Vec::new());
+    }
+    h.settle();
+}
+
+fn select(h: &mut Harness, ids: &[u64]) {
+    h.app.clear_selection();
+    for (i, id) in ids.iter().enumerate() {
+        h.app.click_select(*id, i > 0);
+    }
+    h.step(Vec::new());
+}
+
+const TOO_BIG: &str = "Not sliced: 1 model(s) do not fit the printer; scale or cut them";
+const REACHES_OUT: &str =
+    "Not sliced: 1 model(s) reach outside the printable area; move them in or arrange the plate";
+const SUPPORTS_OUT: &str =
+    "Not sliced: supports or a raft reach past the plate's edge; move the models in";
+
+// ----- PLACEMENT-2: turns past a full turn ----------------------------------------
+
+/// A turn of 450° asked of an agent is a full turn and a quarter: the
+/// model ends a quarter turned (there is no limit), not cut to 360°.
+#[test]
+fn rotation_past_a_full_turn_keeps_its_direction() {
+    let mut h = Harness::new();
+    let id = h.add_block([30.0, 10.0, 5.0]);
+    let r = h.agent_ok(
+        "set_model_placement",
+        json!({"id": id, "rotation": [0.0, 0.0, 450.0]}),
+    );
+    assert!(r.get("limited").is_none(), "{r}");
+    let s = bounds(&h, id).size();
+    assert!(
+        (s.x - 10.0).abs() < 1e-6 && (s.y - 30.0).abs() < 1e-6,
+        "{s:?}"
+    );
+    assert_eq!(h.app.placements[&id].rot[2], 90.0);
+    h.agent_ok(
+        "set_model_placement",
+        json!({"id": id, "rotation": [0.0, 0.0, -450.0]}),
+    );
+    assert_eq!(h.app.placements[&id].rot[2], -90.0);
+    // A full turn either way is kept as it is.
+    h.agent_ok(
+        "set_model_placement",
+        json!({"id": id, "rotation": [360.0, 0.0, -360.0]}),
+    );
+    assert_eq!(h.app.placements[&id].rot, [360.0, 0.0, -360.0]);
+    assert_eq!(crate::limits::turn_deg(f64::NAN), 0.0);
+}
+
+/// Typed into the Object panel, or set there by an agent, a turn past a
+/// full one keeps its direction too.
+#[test]
+fn typed_rotation_past_a_full_turn_keeps_its_direction() {
+    let mut h = Harness::new();
+    let id = h.add_block([30.0, 10.0, 5.0]);
+    h.settle();
+    h.agent_ok(
+        "type_text",
+        json!({"name": "Rotation Z", "text": "450", "replace": true}),
+    );
+    h.agent_ok("press_key", json!({"keys": "return"}));
+    h.step(Vec::new());
+    assert_eq!(h.app.placements[&id].rot[2], 90.0);
+    let s = bounds(&h, id).size();
+    assert!((s.x - 10.0).abs() < 1e-6, "{s:?}");
+    let r = h.agent_ok("set_value", json!({"name": "Rotation X", "value": -450.0}));
+    h.step(Vec::new());
+    assert_eq!(h.app.placements[&id].rot[0], -90.0, "{r}");
+}
+
+// ----- PLACEMENT-3: the Object panel's buttons with several models selected -------
+
+/// The panel says its buttons act on every selected model; Drop to plate
+/// must then lower all of them, in one undo step.
+#[test]
+fn drop_to_plate_acts_on_every_selected_model() {
+    let mut h = Harness::new();
+    let a = h.add_block([10.0, 10.0, 10.0]);
+    let b = h.add_block([10.0, 10.0, 10.0]);
+    for id in [a, b] {
+        let x = h.app.placements[&id].pos[0];
+        h.agent_ok(
+            "set_model_placement",
+            json!({"id": id, "position": [x, 0.0, 6.0]}),
+        );
+    }
+    select(&mut h, &[a, b]);
+    assert!(
+        h.has("and 1 more selected: the buttons below act on all of them"),
+        "{:?}",
+        h.labels()
+    );
+    let steps = undo_steps(&h);
+    h.click("Drop to plate");
+    for id in [a, b] {
+        assert!(bounds(&h, id).min.z.abs() < 1e-6, "model {id} still lifted");
+    }
+    assert_eq!(undo_steps(&h), steps + 1, "one undo step");
+    h.key(Modifiers::COMMAND, Key::Z);
+    for id in [a, b] {
+        assert!((bounds(&h, id).min.z - 6.0).abs() < 1e-6, "model {id}");
+    }
+}
+
+#[test]
+fn reset_rotation_and_scale_act_on_every_selected_model() {
+    let mut h = Harness::new();
+    let a = h.add_block([10.0, 20.0, 5.0]);
+    let b = h.add_block([10.0, 20.0, 5.0]);
+    for id in [a, b] {
+        h.agent_ok(
+            "set_model_placement",
+            json!({"id": id, "rotation": [0.0, 0.0, 45.0], "scale": [2.0, 2.0, 2.0]}),
+        );
+    }
+    select(&mut h, &[a, b]);
+    h.click("Reset rotation");
+    h.click("Reset scale");
+    for id in [a, b] {
+        assert_eq!(h.app.placements[&id].rot, [0.0; 3], "model {id}");
+        assert_eq!(h.app.placements[&id].scale, [1.0; 3], "model {id}");
+    }
+}
+
+/// Centre and Fit to build volume move and scale the selection together:
+/// their outline centred, their layout kept.
+#[test]
+fn centre_and_fit_act_on_the_selection_together() {
+    let mut h = Harness::new();
+    let a = h.add_block([10.0, 10.0, 10.0]);
+    let b = h.add_block([20.0, 10.0, 5.0]);
+    h.agent_ok(
+        "set_model_placement",
+        json!({"id": a, "position": [-50.0, 30.0, 0.0]}),
+    );
+    h.agent_ok(
+        "set_model_placement",
+        json!({"id": b, "position": [10.0, 30.0, 0.0]}),
+    );
+    select(&mut h, &[a, b]);
+    let gap = |h: &Harness| bounds(h, b).center().x - bounds(h, a).center().x;
+    let both = |h: &Harness| bounds(h, a).union(bounds(h, b));
+    let steps = undo_steps(&h);
+    h.click("Centre");
+    let c = both(&h).center();
+    assert!(c.x.abs() < 1e-6 && c.y.abs() < 1e-6, "{c:?}");
+    assert!((gap(&h) - 60.0).abs() < 1e-6, "layout kept: {}", gap(&h));
+    assert_eq!(undo_steps(&h), steps + 1);
+
+    h.click("Fit to build volume");
+    let s = both(&h).size();
+    let p = &h.app.printer;
+    let (px, py, pz) = (p.size_x_mm, p.size_y_mm, p.size_z_mm);
+    assert!(s.x <= px && s.y <= py && s.z <= pz, "{s:?}");
+    let fill = (s.x / px).max(s.y / py).max(s.z / pz);
+    assert!(fill > 0.95, "fills the printer: {s:?}");
+    let c = both(&h).center();
+    assert!(c.x.abs() < 1e-6 && c.y.abs() < 1e-6, "{c:?}");
+    // Scaled together: each by the same factor, the gap with them.
+    let f = bounds(&h, a).size().x / 10.0;
+    assert!((bounds(&h, b).size().x / 20.0 - f).abs() < 1e-9);
+    assert!((gap(&h) - 60.0 * f).abs() < 1e-6, "{}", gap(&h));
+    assert!(crate::edit::outside_now(&mut h.app).is_empty());
+    assert_eq!(undo_steps(&h), steps + 2);
+}
+
+// ----- PLACEMENT-6: Arrange past the plate limit --------------------------------
+
+/// 120 copies of a 100 × 100 mm block need about 60 new plates; Arrange
+/// stops at 50 and must say so, not call the rest too big.
+#[test]
+fn arrange_past_fifty_plates_says_what_happened() {
+    let mut h = Harness::new();
+    h.add_block([100.0, 100.0, 5.0]);
+    h.app.copies = 120;
+    h.settle();
+    h.click("Make copies");
+    let m = msg(&h);
+    assert!(!m.contains("too big for the printer"), "{m}");
+    assert!(
+        m.contains("stay where they were: Arrange makes at most 50 new plates at a time"),
+        "{m}"
+    );
+    assert!(h.app.message.as_ref().is_some_and(|m| m.1), "a warning");
+}
+
+// ----- PLACEMENT-8: holes cut out of a model go with it --------------------------
+
+/// A free object cut out as a hole stays where it cuts when Arrange moves
+/// its model, and goes with the model to another plate.
+#[test]
+fn arrange_keeps_a_cut_out_object_on_its_model() {
+    let mut h = Harness::new();
+    let m = h.add_block([30.0, 30.0, 10.0]);
+    let hole = h.add_block([6.0, 6.0, 20.0]);
+    let c = h.app.placements[&m].pos;
+    h.agent_ok(
+        "set_model_placement",
+        json!({"id": hole, "position": [c[0], c[1], 0.0]}),
+    );
+    h.app.click_select(hole, false);
+    crate::model_ops::set_hole(&mut h.app, true);
+    // Another model, so arranging has something to move.
+    h.add_block([40.0, 40.0, 10.0]);
+    h.app.clear_selection();
+    h.key(Modifiers::NONE, Key::A);
+    let offset = |h: &Harness| {
+        let (mb, hb) = (bounds(h, m), bounds(h, hole));
+        (hb.center() - mb.center(), mb, hb)
+    };
+    let (d, mb, hb) = offset(&h);
+    assert!(
+        d.x.abs() < 1e-6 && d.y.abs() < 1e-6,
+        "hole left behind: model {mb:?}, hole {hb:?}"
+    );
+    // To a new plate: the hole goes along.
+    select(&mut h, &[m]);
+    let to = crate::plates::move_selection(&mut h.app, crate::plates::Dest::New)
+        .unwrap()
+        .plate;
+    assert_eq!(h.app.plates.current, to);
+    assert!(h.app.scene.object(hole).is_some() && h.app.scene.object(m).is_some());
+    crate::plates::switch(&mut h.app, 0);
+    assert!(h.app.scene.object(hole).is_none(), "the hole stayed behind");
+}
+
+// ----- PLACEMENT-12: scaling with the scale box in the view --------------------
+
+/// Dragging to scale keeps every selected model within the sizes the
+/// panel allows (0.01 mm to the largest printer), not 0.001× to 100×.
+#[test]
+fn drag_scaling_keeps_to_the_size_limits() {
+    let mut h = Harness::new();
+    let small = h.add_block([0.5, 0.5, 0.5]);
+    let large = h.add_block([5.0, 5.0, 5.0]);
+    select(&mut h, &[small, large]);
+    let lim = crate::limits::SIZE_MM;
+    for _ in 0..200 {
+        h.app.scale_selection(1.1);
+    }
+    let (s, l) = (bounds(&h, small).size().x, bounds(&h, large).size().x);
+    assert!((l - lim.max).abs() < 1e-6, "large stops at the most: {l}");
+    assert!(s > 100.0, "the small one went past 100×: {s}");
+    assert!(
+        (l / s - 10.0).abs() < 1e-6,
+        "kept their sizes to each other"
+    );
+    for _ in 0..400 {
+        h.app.scale_selection(0.9);
+    }
+    let s = bounds(&h, small).size().x;
+    assert!((s - lim.min).abs() < 1e-9, "small stops at the least: {s}");
+}
+
+// ----- outside the printable space: one decision -----------------------------------
+
+/// Supports that stand past the plate's edge, under a model inside it:
+/// marked red, on the problems card, at export, not sliced, and an agent
+/// hears why.
+#[test]
+fn supports_past_the_edge_are_warned_about() {
+    let mut h = Harness::new();
+    let id = h.add_tee();
+    h.click("1  Prepare");
+    h.click("Selected model");
+    h.settle();
+    let px = h.app.printer.size_x_mm / 2.0;
+    // The tee's slab 0.2 mm inside the edge; its outer supports and raft
+    // reach past it.
+    h.agent_ok(
+        "set_model_placement",
+        json!({"id": id, "position": [px - 15.2, 0.0, h.app.placements[&id].pos[2]]}),
+    );
+    h.settle();
+    let out = crate::edit::outside_now(&mut h.app);
+    assert!(out.models.is_empty(), "{out:?}");
+    assert!(out.supports && out.sides[1], "{out:?}");
+    h.step(Vec::new());
+    assert!(
+        h.app
+            .plate_warnings
+            .iter()
+            .any(|w| w == "Supports or a raft reach past the plate's edge"),
+        "{:?}",
+        h.app.plate_warnings
+    );
+    assert!(
+        crate::panels::export_checks(&mut h.app)
+            .iter()
+            .any(|c| c == SUPPORTS_OUT)
+    );
+    let state = h.agent_ok("get_state", json!({}));
+    assert_eq!(state["outside"]["supports_or_raft"], true, "{state}");
+    assert_eq!(state["outside"]["not_sliced_because"], SUPPORTS_OUT);
+    // The Export step does not slice it, and says why.
+    to_export(&mut h);
+    assert!(!fresh(&h));
+    assert!(h.has(SUPPORTS_OUT), "{:?}", h.labels());
+    // Nothing waits for a slice that will not come.
+    h.agent_ok("wait_until_idle", json!({"timeout_s": 5}));
+    let dir = folder("supports");
+    let e = h
+        .agent("export_print_file", json!({"path": dir.join("x.goo")}))
+        .unwrap_err();
+    assert!(e.contains(SUPPORTS_OUT), "{e}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A model taller than the printer is not sliced by the Export step, as
+/// by P, and the agent's export refuses it with the reason (SLICING-1).
+#[test]
+fn a_model_taller_than_the_printer_cannot_be_exported() {
+    let mut h = Harness::new();
+    let top = h.app.printer.size_z_mm;
+    let id = h.add_block([10.0, 10.0, top + 10.0]);
+    to_export(&mut h);
+    assert!(h.app.sliced.is_none(), "sliced");
+    assert!(h.has(TOO_BIG), "{:?}", h.labels());
+    let dir = folder("tall");
+    let path = dir.join("tall.goo");
+    let e = h
+        .agent("export_print_file", json!({"path": path}))
+        .unwrap_err();
+    assert!(e.contains(TOO_BIG), "{e}");
+    assert!(!path.exists());
+    let state = h.agent_ok("get_state", json!({}));
+    assert_eq!(state["outside"]["too_big"], json!([id]), "{state}");
+    assert_eq!(state["outside"]["sides"], json!(["top"]), "{state}");
+    assert_eq!(state["models"][0]["outside"], true, "{state}");
+    // (P lays such a block down, and then slices it; one too big every
+    // way it is turned P refuses with the same words: see
+    // `p_with_a_model_too_big_stays_and_says_why`.)
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A model reaching past the screen's edge is not sliced (the part
+/// outside would be cut off); once arranged in, it slices and exports
+/// (SLICING-2).
+#[test]
+fn a_model_reaching_off_the_screen_cannot_be_exported() {
+    let mut h = Harness::new();
+    let id = h.add_block([20.0, 20.0, 3.0]);
+    h.agent_ok(
+        "set_model_placement",
+        json!({"id": id, "position": [100.0, 0.0, 0.0]}),
+    );
+    h.settle();
+    to_export(&mut h);
+    assert!(h.app.sliced.is_none());
+    assert!(h.has(REACHES_OUT), "{:?}", h.labels());
+    let dir = folder("offscreen");
+    let path = dir.join("off.goo");
+    let e = h
+        .agent("export_print_file", json!({"path": path}))
+        .unwrap_err();
+    assert!(e.contains(REACHES_OUT), "{e}");
+    assert!(!path.exists());
+    // Arranged onto the plate, it slices whole and exports.
+    h.key(Modifiers::NONE, Key::A);
+    h.settle();
+    assert_eq!(h.app.screen, Screen::Preview);
+    to_export(&mut h);
+    assert!(fresh(&h), "{}", msg(&h));
+    let v = h.app.sliced.as_ref().unwrap().volume_mm3;
+    assert!((v - 1200.0).abs() < 30.0, "{v}");
+    h.agent_ok("export_print_file", json!({"path": path}));
+    assert!(path.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Export all plates: a plate with a model too big is not sliced, and the
+/// message says which and why; the other plates are written.
+#[test]
+fn export_all_plates_skips_a_plate_reaching_outside() {
+    let mut h = Harness::new();
+    h.add_block([10.0, 10.0, 5.0]);
+    let top = h.app.printer.size_z_mm;
+    h.add_block([10.0, 10.0, top + 10.0]);
+    crate::plates::move_selection(&mut h.app, crate::plates::Dest::New).unwrap();
+    let dir = folder("plates");
+    crate::plates::export_all(&mut h.app, dir.clone());
+    let t0 = std::time::Instant::now();
+    while h.app.plate_export.is_some() {
+        assert!(
+            t0.elapsed().as_secs() < crate::ui_tests::HANG_SECS,
+            "never ended"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        h.step(Vec::new());
+    }
+    let m = msg(&h);
+    assert!(m.contains("Exported 1 plate(s)"), "{m}");
+    assert!(m.contains(&format!("plate 2: {TOO_BIG}")), "{m}");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}

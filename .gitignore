@@ -1,0 +1,6 @@
+# The project's own Rust toolchain (make install puts it here) — never commit
+/.tools/
+# Rust
+/target/
+**/*.rs.bk
+.DS_Store

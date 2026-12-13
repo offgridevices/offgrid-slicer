@@ -1,0 +1,18 @@
+[package]
+name = "rs-scene"
+description = "Scenes: objects with transforms and supports, and the project files."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rs-core.workspace = true
+rs-mesh.workspace = true
+serde.workspace = true
+# Exact f64 parsing so project transforms round-trip bit for bit (no extra crates).
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

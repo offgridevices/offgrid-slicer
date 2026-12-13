@@ -1,0 +1,678 @@
+//! How well a set of supports holds a model: the numbers a person (or a
+//! test, or auto-orient) can judge a support layout by.
+//!
+//! * **Islands left**: the model and its supports are sliced together and
+//!   searched for regions printing in mid-air ([`crate::find_islands`]).
+//! * **Uncovered places**: every place automatic supports would put a tip
+//!   (island starts and overhangs flatter than the angle, see
+//!   [`crate::auto_supports`]) that has no support tip within the reach
+//!   the spacing gives it. Places automatic supports leave out on purpose
+//!   (drain holes, sealed cavities, faces buried inside the model, the
+//!   model's own foot on the plate) are not counted.
+//! * **Contact area**: the summed area of every tip's contact point, the
+//!   marks left on the model once the supports are cut off.
+//! * **Peel load**: as each layer is pulled off the vat film, the film
+//!   pulls on that layer's cross-section. The pull on each piece of the
+//!   model is carried by the tips holding that piece (every tip under the
+//!   part of the model it is joined to so far, through the layers below).
+//!   [`Quality::worst_tip_load`] is the largest share of that pull per
+//!   unit of contact area anywhere in the print, as a fraction of what a
+//!   contact point holds: above 1, tips there are likely to tear off.
+//!   It compares layouts and orientations; the absolute numbers are
+//!   estimates (see [`QualityOptions::peel_kpa`]). A piece the film pulls
+//!   on that no tip holds at all has no such share: it is
+//!   [`Quality::unheld`], and it will come off its supports.
+
+use rayon::prelude::*;
+use rs_mesh::{Bvh, Mesh, Vec3};
+use rs_scene::ParametricSupport;
+
+use crate::auto::{AutoSupportOptions, Exclusions, PlateContact, find_candidates};
+use crate::build::{BuildOptions, SupportBuilder};
+use crate::layers::{Candidate, Cells, IslandStart, LayerStack, SpatialHash};
+use crate::place::tip_settings;
+use crate::{Island, IslandOptions, find_islands};
+
+/// How [`assess`] measures.
+#[derive(Debug, Clone, PartialEq)]
+pub struct QualityOptions {
+    /// What needs support, as automatic supports see it (overhang angle,
+    /// spacing, gap, scan step, drain holes, …).
+    pub auto: AutoSupportOptions,
+    /// How far, as a share of the spacing automatic supports use there, a
+    /// place needing support may be from the nearest tip and still count
+    /// as held.
+    pub reach_share: f64,
+    /// Pull of the vat film on each layer as it is peeled off, kPa
+    /// (= mN per mm²).
+    pub peel_kpa: f64,
+    /// What a tip's contact point holds before it tears, MPa (= N per mm²
+    /// of contact).
+    pub tip_mpa: f64,
+    /// Layer step of the peel scan, mm (coarser than printing is enough).
+    pub peel_layer_mm: f64,
+    /// Grid cell of the peel scan, mm.
+    pub peel_cell_mm: f64,
+    /// Slice the model with its supports to find islands left in mid-air
+    /// and measure the supports' resin. Off where slicing finds them anyway
+    /// (the app's check after placing supports), which leaves
+    /// [`Quality::islands_left`], `specks_left` and `resin_mm3` at 0.
+    pub islands: bool,
+}
+
+impl Default for QualityOptions {
+    fn default() -> Self {
+        Self::for_auto(AutoSupportOptions::default())
+    }
+}
+
+impl QualityOptions {
+    /// Measuring supports placed with `auto`.
+    pub fn for_auto(auto: AutoSupportOptions) -> Self {
+        Self {
+            auto,
+            reach_share: 1.0,
+            peel_kpa: PEEL_KPA,
+            tip_mpa: TIP_MPA,
+            peel_layer_mm: 0.1,
+            peel_cell_mm: 0.2,
+            islands: true,
+        }
+    }
+}
+
+/// Pull of the vat film per area of the layer being peeled, kPa: the top
+/// of the 12–19 kPa measured on tuned FEP films in consumer printers
+/// (academic tests with large areas or fast lifts reach 44–97 kPa). An
+/// estimate for comparing layouts, not a measurement of any one printer.
+pub const PEEL_KPA: f64 = 19.0;
+
+/// What a contact point holds, MPa (N per mm² of contact): about 20 MPa
+/// for freshly printed (green) resin, cut by a safety factor of 4 for
+/// thin, briefly exposed tips. An estimate: no measured pull-off force
+/// of a support tip is published.
+pub const TIP_MPA: f64 = 5.0;
+
+/// Longest island one tip with a contact point of `contact_mm2` holds,
+/// mm: PrusaSlicer's fit to its own print tests (about 1.65 mm for a
+/// 0.4 mm contact, 1.85 mm for 0.5 mm).
+pub fn one_tip_holds_mm(contact_mm2: f64) -> f64 {
+    2.9 * contact_mm2 + 1.3
+}
+
+/// Longest island two tips hold, mm (PrusaSlicer's print tests, 0.4 mm
+/// contacts); longer ones are held by tips spaced as for overhangs.
+pub const TWO_TIPS_HOLD_MM: f64 = 6.5;
+
+/// Pieces smaller than this hold no weight worth weighing, mm²
+/// (PrusaSlicer leaves islands under 0.2 mm across unsupported).
+pub const SPECK_MM2: f64 = 0.13;
+
+/// One place needing support with no tip in reach.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Uncovered {
+    pub point: [f64; 3],
+    /// An island's start (else an overhang).
+    pub island: bool,
+    /// Distance to the nearest tip, mm (`f64::INFINITY` when none is near).
+    pub nearest_mm: f64,
+}
+
+/// An island longer than its tips hold.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ShortIsland {
+    /// Where it starts (its tip's place).
+    pub point: [f64; 3],
+    /// Its length in its first layer, mm (see `IslandStart::length_mm`).
+    pub length_mm: f64,
+    /// Tips under it.
+    pub tips: usize,
+}
+
+/// Where tips carry the most peel load.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct TipLoad {
+    /// Load as a share of what the tips there hold (above 1: likely to
+    /// tear).
+    pub ratio: f64,
+    /// Pull on that piece of the model, N.
+    pub force_n: f64,
+    /// Tips holding it.
+    pub tips: usize,
+    /// Height of the layer, mm, and the piece's centre there.
+    pub at: [f64; 3],
+}
+
+/// A piece of the model the film pulls on with no tip holding it (not on
+/// the plate, and no speck): it comes away with the film.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Unheld {
+    /// Height of the layer it is first pulled in, mm, and its centre there.
+    pub at: [f64; 3],
+    /// Its cross-section there, mm², and the film's pull on it, N.
+    pub area_mm2: f64,
+    pub force_n: f64,
+}
+
+/// What [`assess`] found.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Quality {
+    /// Supports holding the model (not braces).
+    pub supports: usize,
+    /// Of those, standing on the model (they leave marks there too).
+    pub on_model: usize,
+    /// Braces between supports.
+    pub braces: usize,
+    /// Summed area of the tips' contact points, mm².
+    pub contact_mm2: f64,
+    /// Resin in the supports, mm³.
+    pub resin_mm3: f64,
+    /// Regions of the model and supports printing in mid-air, and their
+    /// summed area, mm² (specks aside).
+    pub islands_left: usize,
+    pub islands_left_mm2: f64,
+    /// Specks printing in mid-air: regions under [`SPECK_MM2`], too small
+    /// to weigh on anything (PrusaSlicer leaves them unsupported).
+    pub specks_left: usize,
+    /// Places needing support, and those with no tip in reach.
+    pub places: usize,
+    pub uncovered: Vec<Uncovered>,
+    /// Islands too long for the tips under them: one contact point holds
+    /// an island only so long ([`one_tip_holds_mm`]), two up to
+    /// [`TWO_TIPS_HOLD_MM`].
+    pub short_of_tips: Vec<ShortIsland>,
+    /// Largest cross-section of the model, mm², and the film's pull on it,
+    /// N.
+    pub peak_area_mm2: f64,
+    pub peak_peel_n: f64,
+    /// The film's largest pull on a layer's parts held by tips (not on the
+    /// plate), N.
+    pub peak_held_peel_n: f64,
+    /// Where tips carry the most load for their contact area (of the
+    /// pieces some tip holds; a finite ratio).
+    pub worst_tip_load: TipLoad,
+    /// Pieces no tip holds, lowest first, each once.
+    pub unheld: Vec<Unheld>,
+    /// Layers (of the peel scan, [`QualityOptions::peel_layer_mm`] apart)
+    /// in which some piece pulls harder than its tips hold.
+    pub overloaded_layers: usize,
+}
+
+impl Quality {
+    /// Every island held, every place needing support in reach of a tip
+    /// and no tip loaded past what it holds.
+    pub fn sound(&self) -> bool {
+        self.islands_left == 0
+            && self.uncovered.is_empty()
+            && self.short_of_tips.is_empty()
+            && self.overloaded_layers == 0
+            && self.unheld.is_empty()
+    }
+}
+
+/// A support holds the model with its tip (a brace's tip is on another
+/// support).
+fn holds_model(s: &ParametricSupport) -> bool {
+    s.parent_tip_id.is_none()
+}
+
+/// Measure how well `supports` (world mm, as placed for `model`) hold
+/// `model`. `build` gives the shapes of supports without settings of
+/// their own.
+pub fn assess(
+    model: &Mesh,
+    bvh: &Bvh,
+    supports: &[ParametricSupport],
+    build: &BuildOptions,
+    opts: &QualityOptions,
+) -> Quality {
+    let (islands, overhangs, _) = find_candidates(model, bvh, &opts.auto, &|| false);
+    measure(model, bvh, supports, build, opts, &islands, &overhangs)
+}
+
+/// [`assess`] with the places needing support already found (`islands`
+/// and `overhangs`, as [`find_candidates`] gives them for `opts.auto`).
+pub(crate) fn measure(
+    model: &Mesh,
+    bvh: &Bvh,
+    supports: &[ParametricSupport],
+    build: &BuildOptions,
+    opts: &QualityOptions,
+    islands: &[IslandStart],
+    overhangs: &[Candidate],
+) -> Quality {
+    let mut q = Quality::default();
+    let holding: Vec<&ParametricSupport> = supports.iter().filter(|s| holds_model(s)).collect();
+    q.supports = holding.len();
+    q.on_model = holding.iter().filter(|s| s.stands_on_model()).count();
+    q.braces = supports.len() - holding.len();
+    let contact = |s: &ParametricSupport| {
+        let settings = s.settings.as_ref().unwrap_or(&build.fallback);
+        let d = tip_settings(settings).point_diameter.max(0.0);
+        std::f64::consts::PI * d * d / 4.0
+    };
+    q.contact_mm2 = holding.iter().map(|s| contact(s)).sum();
+
+    if opts.islands {
+        let built = SupportBuilder::new(supports, build).combined_mesh();
+        q.resin_mm3 = built.signed_volume().abs();
+        let mut all = model.clone();
+        all.append(&built);
+        let all_bvh = Bvh::build(&all);
+        let left = find_islands(&all, &all_bvh, &IslandOptions::default());
+        let (specks, left): (Vec<&Island>, Vec<&Island>) =
+            left.iter().partition(|i| i.area_mm2 < SPECK_MM2);
+        q.specks_left = specks.len();
+        q.islands_left = left.len();
+        q.islands_left_mm2 = left.iter().map(|i| i.area_mm2).sum();
+    }
+
+    coverage(model, bvh, &holding, opts, islands, overhangs, &mut q);
+    peel(model, &holding, &contact, opts, &mut q);
+    q
+}
+
+/// Places needing support with no tip in reach.
+fn coverage(
+    model: &Mesh,
+    bvh: &Bvh,
+    holding: &[&ParametricSupport],
+    opts: &QualityOptions,
+    islands: &[IslandStart],
+    overhangs: &[Candidate],
+    q: &mut Quality,
+) {
+    let a = &opts.auto;
+    let foot = PlateContact::of(model);
+    let len = tip_settings(&a.settings).length;
+    let held = |p: Vec3| p.z < len && foot.holds(p, a.overhang_angle_deg, len);
+    let exclusions = Exclusions::new(model, bvh, a);
+    let share = a.flat_share.map_or(1.0, |s| s.clamp(0.2, 2.0)).max(1.0);
+    let longest = 2.0 * a.spacing_mm * share * opts.reach_share;
+    let mut tips = SpatialHash::new(longest.max(a.min_tip_spacing_mm).max(0.5));
+    for s in holding {
+        tips.insert(Vec3::new(s.tip[0], s.tip[1], s.tip[2]));
+    }
+    for &[x, y, z] in &a.held_tips {
+        tips.insert(Vec3::new(x, y, z));
+    }
+    // Islands long enough to need two tips.
+    let island_tip = a.island_settings.as_ref().unwrap_or(&a.settings);
+    let d = tip_settings(island_tip).point_diameter.max(0.0);
+    let one = one_tip_holds_mm(std::f64::consts::PI * d * d / 4.0);
+    for i in islands {
+        let length = i.length_mm();
+        if held(i.tip.point) || length <= one || length > TWO_TIPS_HOLD_MM {
+            continue;
+        }
+        let near = holding
+            .iter()
+            .filter(|s| {
+                let t = Vec3::new(s.tip[0], s.tip[1], s.tip[2]);
+                (t - i.tip.point).length() <= length / 2.0 + 0.5
+            })
+            .count();
+        if near < 2 {
+            q.short_of_tips.push(ShortIsland {
+                point: [i.tip.point.x, i.tip.point.y, i.tip.point.z],
+                length_mm: length,
+                tips: near,
+            });
+        }
+    }
+    let places = islands
+        .iter()
+        .map(|i| (i.tip, true))
+        .chain(overhangs.iter().map(|c| (*c, false)));
+    for (c, island) in places {
+        if held(c.point) {
+            continue;
+        }
+        q.places += 1;
+        let reach = if island {
+            a.min_tip_spacing_mm.max(0.5)
+        } else {
+            a.spacing_mm * share / c.down.max(0.5)
+        } * opts.reach_share;
+        if tips.any_within(c.point, reach + 1e-6) || exclusions.check(bvh, &c).is_some() {
+            continue;
+        }
+        q.uncovered.push(Uncovered {
+            point: [c.point.x, c.point.y, c.point.z],
+            island,
+            nearest_mm: tips
+                .nearest_within(c.point, 2.0 * longest)
+                .unwrap_or(f64::INFINITY),
+        });
+    }
+}
+
+/// Union-find over the pieces of the model, layer by layer.
+struct Pieces {
+    parent: Vec<u32>,
+    /// Per root: what the tips joined to it hold, N, how many there are,
+    /// and whether it stands on the plate.
+    holds_n: Vec<f64>,
+    tips: Vec<usize>,
+    on_plate: Vec<bool>,
+}
+
+impl Pieces {
+    fn add(&mut self) -> u32 {
+        let id = self.parent.len() as u32;
+        self.parent.push(id);
+        self.holds_n.push(0.0);
+        self.tips.push(0);
+        self.on_plate.push(false);
+        id
+    }
+
+    fn root(&mut self, mut a: u32) -> u32 {
+        while self.parent[a as usize] != a {
+            let p = self.parent[a as usize];
+            self.parent[a as usize] = self.parent[p as usize];
+            a = p;
+        }
+        a
+    }
+
+    fn join(&mut self, a: u32, b: u32) {
+        let (a, b) = (self.root(a), self.root(b));
+        if a == b {
+            return;
+        }
+        let (keep, gone) = if a < b { (a, b) } else { (b, a) };
+        self.parent[gone as usize] = keep;
+        self.holds_n[keep as usize] += self.holds_n[gone as usize];
+        self.tips[keep as usize] += self.tips[gone as usize];
+        self.on_plate[keep as usize] |= self.on_plate[gone as usize];
+    }
+}
+
+/// Label the 4-connected pieces of `layer` in `out`, whose other cells
+/// must be `u32::MAX`, numbered from 0 in the order of their first cell;
+/// returns how many there are. Only filled cells are visited (most of a
+/// layer is empty).
+fn label(layer: &Cells, w: usize, h: usize, out: &mut [u32]) -> u32 {
+    let mut count = 0;
+    let mut stack = Vec::new();
+    for start in layer.ones() {
+        if out[start] != u32::MAX {
+            continue;
+        }
+        let id = count;
+        count += 1;
+        out[start] = id;
+        stack.push(start);
+        while let Some(c) = stack.pop() {
+            let (i, j) = (c % w, c / w);
+            let mut visit = |n: usize| {
+                if layer[n] && out[n] == u32::MAX {
+                    out[n] = id;
+                    stack.push(n);
+                }
+            };
+            if i > 0 {
+                visit(c - 1);
+            }
+            if i + 1 < w {
+                visit(c + 1);
+            }
+            if j > 0 {
+                visit(c - w);
+            }
+            if j + 1 < h {
+                visit(c + w);
+            }
+        }
+    }
+    count
+}
+
+/// One layer of the peel scan, worked out on its own with its pieces
+/// numbered as [`label`] numbers them: per piece, its cells and the sums
+/// of their columns and rows (for the centre); and the joins of its
+/// pieces to those of the layer below they rest on (one cell of
+/// tolerance), in the order the scan makes them.
+struct LayerPieces {
+    cells: Vec<(u64, u64, u64)>,
+    joins: Vec<(u32, u32)>,
+}
+
+/// Work out layer `layer`, labelled in `here` with `count` pieces, over
+/// the labels of the layer below (none for the first layer).
+fn layer_pieces(
+    layer: &Cells,
+    count: u32,
+    here: &[u32],
+    below: Option<&[u32]>,
+    w: usize,
+    h: usize,
+) -> LayerPieces {
+    let mut cells = vec![(0, 0, 0); count as usize];
+    let mut joins = Vec::new();
+    let mut last = (u32::MAX, u32::MAX);
+    for c in layer.ones() {
+        let id = here[c];
+        let (i, j) = (c % w, c / w);
+        let e = &mut cells[id as usize];
+        e.0 += 1;
+        e.1 += i as u64;
+        e.2 += j as u64;
+        let Some(below) = below else { continue };
+        for y in j.saturating_sub(1)..=(j + 1).min(h - 1) {
+            for x in i.saturating_sub(1)..=(i + 1).min(w - 1) {
+                let b = below[y * w + x];
+                if b != u32::MAX && (id, b) != last {
+                    joins.push((id, b));
+                    last = (id, b);
+                }
+            }
+        }
+    }
+    LayerPieces { cells, joins }
+}
+
+/// The film's pull on each layer and how the tips under each piece share
+/// it.
+fn peel(
+    model: &Mesh,
+    holding: &[&ParametricSupport],
+    contact: &dyn Fn(&ParametricSupport) -> f64,
+    opts: &QualityOptions,
+    q: &mut Quality,
+) {
+    let Some(stack) = LayerStack::new(model, opts.peel_layer_mm, opts.peel_cell_mm, &|| false)
+    else {
+        return;
+    };
+    let g = &stack.grid;
+    let (w, h) = (g.w, g.h);
+    let cell_area = g.cell * g.cell;
+    let kpa_to_n = opts.peel_kpa * 1e-3;
+    // Tips by the layer their contact is in, lowest first.
+    let mut tips: Vec<(usize, Vec3, f64)> = holding
+        .iter()
+        .map(|s| {
+            let p = Vec3::new(s.tip[0], s.tip[1], s.tip[2]);
+            (stack.layer_at(p.z), p, opts.tip_mpa * contact(s))
+        })
+        .collect();
+    tips.sort_by_key(|t| t.0);
+    let mut next_tip = 0;
+    // Tips not yet found in a piece: tried for a few layers above their
+    // own, as the contact is on the underside.
+    let mut pending: Vec<(usize, Vec3, f64)> = Vec::new();
+    let reach = 2isize;
+    let on_plate = model.bounds().min.z <= PlateContact::ON_PLATE_MM;
+
+    // Pieces already said to be unheld (their roots then).
+    let mut unheld_roots: Vec<u32> = Vec::new();
+    let mut pieces = Pieces {
+        parent: Vec::new(),
+        holds_n: Vec::new(),
+        tips: Vec::new(),
+        on_plate: Vec::new(),
+    };
+    // Layers are labelled and worked out on their own a batch at a time,
+    // on as many threads, then joined in order: pieces get the same
+    // numbers and joins happen in the same order whatever the threads.
+    // Each layer of a batch has a grid of labels, and so does the layer
+    // under the batch: layer k's is grid k % (batch + 1).
+    let layers = stack.zs.len();
+    let batch = rayon::current_num_threads().clamp(1, 16);
+    let grid_of = |k: usize| k % (batch + 1);
+    let mut grids: Vec<(Vec<u32>, Option<usize>)> = vec![(vec![u32::MAX; w * h], None); batch + 1];
+    let mut below_first = 0;
+    for start in (0..layers).step_by(batch) {
+        let end = (start + batch).min(layers);
+        let counts: Vec<(usize, u32)> = grids
+            .par_iter_mut()
+            .enumerate()
+            .filter_map(|(gi, (grid, held))| {
+                let k = (start..end).find(|&k| grid_of(k) == gi)?;
+                // Empty of the layer it held before.
+                if let Some(old) = held.take() {
+                    for c in stack.filled[old].ones() {
+                        grid[c] = u32::MAX;
+                    }
+                }
+                *held = Some(k);
+                Some((k, label(&stack.filled[k], w, h, grid)))
+            })
+            .collect();
+        let mut count = vec![0; end - start];
+        for (k, n) in counts {
+            count[k - start] = n;
+        }
+        let worked: Vec<LayerPieces> = (start..end)
+            .into_par_iter()
+            .map(|k| {
+                let below = (k > 0).then(|| grids[grid_of(k - 1)].0.as_slice());
+                layer_pieces(
+                    &stack.filled[k],
+                    count[k - start],
+                    &grids[grid_of(k)].0,
+                    below,
+                    w,
+                    h,
+                )
+            })
+            .collect();
+        for (k, LayerPieces { cells, joins }) in (start..end).zip(worked) {
+            let here = &grids[grid_of(k)].0;
+            let first = pieces.parent.len() as u32;
+            for _ in 0..cells.len() {
+                pieces.add();
+            }
+            let n = cells.len();
+            if k == 0 && on_plate {
+                for id in first..first + n as u32 {
+                    pieces.on_plate[id as usize] = true;
+                }
+            }
+            for &(id, b) in &joins {
+                pieces.join(first + id, below_first + b);
+            }
+            below_first = first;
+            while next_tip < tips.len() && tips[next_tip].0 <= k {
+                pending.push(tips[next_tip]);
+                next_tip += 1;
+            }
+            pending.retain(|&(layer, p, holds)| {
+                let ci = ((p.x - g.x0) / g.cell).floor() as isize;
+                let cj = ((p.y - g.y0) / g.cell).floor() as isize;
+                let mut found = None;
+                'search: for r in 0..=reach {
+                    for y in (cj - r).max(0)..=(cj + r).min(h as isize - 1) {
+                        for x in (ci - r).max(0)..=(ci + r).min(w as isize - 1) {
+                            let id = here[y as usize * w + x as usize];
+                            if id != u32::MAX {
+                                found = Some(first + id);
+                                break 'search;
+                            }
+                        }
+                    }
+                }
+                match found {
+                    Some(id) => {
+                        let r = pieces.root(id);
+                        pieces.holds_n[r as usize] += holds;
+                        pieces.tips[r as usize] += 1;
+                        false
+                    }
+                    None => k < layer + 4,
+                }
+            });
+            // Area per piece of the model (joined across layers) in this
+            // layer, lowest piece first: (root, cells, column sum, row sum).
+            let mut area: Vec<(u32, u64, u64, u64)> = cells
+                .iter()
+                .enumerate()
+                .map(|(local, &(n, si, sj))| (pieces.root(first + local as u32), n, si, sj))
+                .collect();
+            area.sort_unstable_by_key(|a| a.0);
+            area.dedup_by(|b, a| {
+                let same = a.0 == b.0;
+                if same {
+                    a.1 += b.1;
+                    a.2 += b.2;
+                    a.3 += b.3;
+                }
+                same
+            });
+            let total = area.iter().map(|a| a.1).sum::<u64>() as f64 * cell_area;
+            if total > q.peak_area_mm2 {
+                q.peak_area_mm2 = total;
+            }
+            let mut overloaded = false;
+            let mut held = 0.0;
+            for &(r, n, si, sj) in &area {
+                if pieces.on_plate[r as usize] {
+                    continue;
+                }
+                let a = n as f64 * cell_area;
+                let force = kpa_to_n * a;
+                held += force;
+                let holds = pieces.holds_n[r as usize];
+                // A speck in mid-air is an island ([`Quality::islands_left`]);
+                // its pull is no measure of the tips.
+                if holds <= 0.0 && a < SPECK_MM2 {
+                    continue;
+                }
+                let n_cells = n as f64;
+                let centre = [
+                    g.x0 + (si as f64 / n_cells + 0.5) * g.cell,
+                    g.y0 + (sj as f64 / n_cells + 0.5) * g.cell,
+                    stack.zs[k],
+                ];
+                if holds <= 0.0 {
+                    // No tip holds it: no share of anything, a fault of
+                    // its own, said once per piece.
+                    if !unheld_roots.contains(&r) {
+                        unheld_roots.push(r);
+                        q.unheld.push(Unheld {
+                            at: centre,
+                            area_mm2: a,
+                            force_n: force,
+                        });
+                    }
+                    continue;
+                }
+                let ratio = force / holds;
+                overloaded |= ratio > 1.0;
+                if ratio > q.worst_tip_load.ratio {
+                    q.worst_tip_load = TipLoad {
+                        ratio,
+                        force_n: force,
+                        tips: pieces.tips[r as usize],
+                        at: centre,
+                    };
+                }
+            }
+            q.overloaded_layers += usize::from(overloaded);
+            q.peak_held_peel_n = q.peak_held_peel_n.max(held);
+        }
+    }
+    q.peak_peel_n = kpa_to_n * q.peak_area_mm2;
+}

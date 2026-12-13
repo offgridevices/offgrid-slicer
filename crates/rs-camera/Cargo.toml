@@ -1,0 +1,25 @@
+[package]
+name = "rs-camera"
+description = "Live printer camera: RTSP/RTP H.264 client with hardware decoding to RGBA frames."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rs-printer.workspace = true
+miniz_oxide.workspace = true
+log.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { workspace = true }
+objc2-core-media = { workspace = true }
+objc2-core-video = { workspace = true }
+objc2-video-toolbox = { workspace = true }
+
+# The workspace forbids unsafe code, which cannot be relaxed per module.
+# This crate denies it instead and allows it only in `src/vt.rs`
+# (VideoToolbox FFI). The workspace sets no other lints.
+[lints.rust]
+unsafe_code = "deny"

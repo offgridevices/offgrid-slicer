@@ -1,0 +1,3 @@
+# A failed gallery comparison leaves these beside the golden.
+*.new.png
+*.diff.png

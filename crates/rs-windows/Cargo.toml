@@ -1,0 +1,17 @@
+[package]
+name = "rs-windows"
+description = "What Windows needs asked directly: USB serial ports (listing and line settings), removable drives, keeping the computer awake while printing, and the time zone. Empty elsewhere."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+# The workspace forbids unsafe code, which cannot be relaxed per module.
+# This crate denies it instead and allows it only in `src/win.rs` (the
+# Windows calls). The workspace sets no other lints.
+[lints.rust]
+unsafe_code = "deny"

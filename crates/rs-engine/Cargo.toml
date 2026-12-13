@@ -1,0 +1,29 @@
+[package]
+name = "rs-engine"
+description = "Slicing pipeline: scene meshes to layer images to printer files."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rs-core.workspace = true
+rs-mesh.workspace = true
+rs-slice.workspace = true
+rs-raster.workspace = true
+rs-formats.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation.workspace = true
+
+# The local time zone on Windows.
+[target.'cfg(windows)'.dependencies]
+rs-windows.workspace = true
+
+[lints]
+workspace = true

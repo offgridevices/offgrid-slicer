@@ -1,0 +1,92 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/rs-core",
+    "crates/rs-formats",
+    "crates/rs-mesh",
+    "crates/rs-scene",
+    "crates/rs-slice",
+    "crates/rs-raster",
+    "crates/rs-printer",
+    "crates/rs-engine",
+    "crates/rs-hollow",
+    "crates/rs-supports",
+    "crates/rs-orient",
+    "crates/rs-camera",
+    "crates/rs-spacemouse",
+    "crates/rs-open-files",
+    "crates/rs-windows",
+    "apps/rs-cli",
+    "apps/offgrid-slicer",
+    "tools/i18n-keys",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "LicenseRef-Private"
+publish = false
+
+[workspace.dependencies]
+rs-core = { path = "crates/rs-core" }
+rs-formats = { path = "crates/rs-formats" }
+rs-mesh = { path = "crates/rs-mesh" }
+rs-scene = { path = "crates/rs-scene" }
+rs-slice = { path = "crates/rs-slice" }
+rs-raster = { path = "crates/rs-raster" }
+rs-printer = { path = "crates/rs-printer" }
+rs-engine = { path = "crates/rs-engine" }
+rs-hollow = { path = "crates/rs-hollow" }
+rs-supports = { path = "crates/rs-supports" }
+rs-orient = { path = "crates/rs-orient" }
+rs-camera = { path = "crates/rs-camera" }
+rs-spacemouse = { path = "crates/rs-spacemouse" }
+rs-open-files = { path = "crates/rs-open-files" }
+rs-windows = { path = "crates/rs-windows" }
+# Third-party packages: only those approved in docs/dependencies.md.
+eframe = { version = "=0.38.0", default-features = false, features = ["wgpu", "default_fonts", "experimental"] }
+# Already built into eframe (window icons); used directly to read mask images.
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
+rfd = "=0.18.0"
+# Log messages, written to the log files by the app (offgrid-slicer/src/logs.rs).
+# Already in the app through the windowing library at this version.
+log = { version = "=0.4.35", features = ["std"] }
+rayon = "=1.12.0"
+# Randomness from the operating system on every platform (Windows has no
+# /dev/urandom).
+getrandom = { version = "=0.4.3", default-features = false }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+miniz_oxide = "=0.9.1"
+# Glyph outlines for 3-D text; already part of eframe (its font reader).
+skrifa = { version = "=0.49.0", default-features = false, features = ["std", "autohint_shaping"] }
+# Apple's hardware video decoder (rs-camera, macOS only). objc2 project bindings.
+objc2-core-foundation = { version = "=0.3.2", default-features = false, features = ["std", "CFBase", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-media = { version = "=0.3.2", default-features = false, features = ["std", "CMBase", "CMBlockBuffer", "CMFormatDescription", "CMSampleBuffer", "CMTime", "objc2-core-video"] }
+objc2-core-video = { version = "=0.3.2", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
+# Files macOS asks the app to open (rs-open-files, macOS only); already
+# part of the windowing library, which uses the same versions.
+objc2 = { version = "=0.6.5", default-features = false, features = ["std"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSObject", "NSProcessInfo", "NSString", "NSTimeZone", "NSURL"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSApplication", "NSEvent", "NSResponder"] }
+# Display list for a USB printer's screen (macOS): already part of the
+# windowing library at this version; safe API.
+core-graphics = { version = "=0.23.2" }
+# Serial ports for USB printers (rs-printer, Unix): safe termios API.
+rustix = { version = "=1.1.6", default-features = false }
+# Windows' own functions for USB serial ports, removable drives, keeping the
+# computer awake and the time zone (rs-windows, Windows only). Microsoft's
+# bindings; already part of the windowing library on Windows at this version.
+windows-sys = { version = "=0.61.2", default-features = false, features = ["Win32_Foundation", "Win32_Devices_Communication", "Win32_Storage_FileSystem", "Win32_System_Power", "Win32_System_Registry", "Win32_System_Time"] }
+objc2-video-toolbox = { version = "=0.3.2", default-features = false, features = ["std", "VTDecompressionProperties", "VTDecompressionSession", "VTErrors", "VTSession", "objc2-core-media", "objc2-core-video"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+debug = 1
+
+# Tests decode/encode ~59 Mpx layers; keep them fast in `cargo test`.
+[profile.test]
+opt-level = 3

@@ -1,0 +1,33 @@
+[package]
+name = "rs-cli"
+description = "OffGrid Slicer command-line tool: inspect, verify and round-trip printer files."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "rs"
+path = "src/main.rs"
+
+[dependencies]
+rs-core.workspace = true
+rs-formats.workspace = true
+rs-mesh.workspace = true
+rs-scene.workspace = true
+rs-supports.workspace = true
+rs-slice.workspace = true
+rs-raster.workspace = true
+rs-printer.workspace = true
+rs-engine.workspace = true
+rs-camera.workspace = true
+rayon.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+rs-orient.workspace = true
+rs-hollow.workspace = true
+
+[lints]
+workspace = true

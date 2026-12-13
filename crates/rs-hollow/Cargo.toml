@@ -1,0 +1,18 @@
+[package]
+name = "rs-hollow"
+description = "Hollowing (inner offset shell, lattice infill) and drain-hole meshes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rs-mesh.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+rs-slice.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,13 @@
+[package]
+name = "rs-raster"
+description = "Area-coverage polygon rasteriser, blur and grey offset for layer images."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

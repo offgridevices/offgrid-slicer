@@ -1,0 +1,20 @@
+# The official Rust installer (rustup-init), one version for every
+# platform, and the SHA-256 fingerprint of each file. The install scripts
+# download from
+#   https://static.rust-lang.org/rustup/archive/<version>/<platform>/<file>
+# and refuse a download whose fingerprint is not the one written here.
+#
+# To move to a newer rustup: read the version in
+# https://static.rust-lang.org/rustup/release-stable.toml, take each
+# file's published fingerprint from the same address plus ".sha256",
+# download the file itself and check that its fingerprint matches, then
+# change the lines below in one commit.
+#
+# Checked 2026-12-08: the published .sha256 files, and the downloaded
+# aarch64-apple-darwin and x86_64-pc-windows-msvc files, gave these values.
+# (The Windows file carries no code signature; this fingerprint is the check.)
+version 1.29.3
+aarch64-apple-darwin rustup-init 63752a1919a3a4793173ec70f8f212621a7ce38ba6a246095984482f4de20f9f
+x86_64-apple-darwin rustup-init bc107f1fb0228de7fa32413c89c1b305cea9cd256e94b01150cd054128145429
+x86_64-pc-windows-msvc rustup-init.exe 38027d51d69a5d05493627a0634dbea52d6cd793c8f072d2373d3f4163eec7db
+aarch64-pc-windows-msvc rustup-init.exe 407e0d72f81d26a01f9d032b8317908cbb2917ba22765474b682b41390792ad9

@@ -1,0 +1,2738 @@
+ (not yet listed by the printer)
+ (only the first {} are read)
+ (the model had holes in its surface; the cut faces may be incomplete)
+ ({} hidden)
+ ({} note(s): {})
+ ({} point(s) had no room, {} painted triangle(s) do not face down)
+ ({})
+ Still open: {} open edges, {} edges shared by more than two faces.
+ with changes not yet committed
+ with {} alignment peg(s)
+ with {} alignment peg(s) ({} piece(s) of the cut face too thin for one)
+ · plus vat tilt between layers
+"{}" is being printed; it can be deleted after the print ends.
+"{}" is not a profile file name
+"{}" is not an IP address. It looks like 192.168.1.20.
+(hole)
+(raft)
+(support)
+, 1 suction cup to vent (see Suction cups)
+, blur {} px
+, braced with {}
+, closed cavity
+, grey {} %
+, inside at {} %
+, inside diagonal walls
+, inside grid walls
+, inside gyroid
+, inside lattice
+, {} could not be read
+, {} suction cups to vent (see Suction cups)
+1  Prepare
+1-6 · Cmd+= / Cmd+-
+1. Loosen the platform's screws so it can tilt freely, and take the vat out. Then click Next: the platform moves down to its home.
+2  Preview
+2. Once it has stopped, press the platform flat on the screen with one hand and tighten its screws with the other.
+3-D view
+3-D view needs a GPU (wgpu)
+3-D view quality
+3D Printer
+3D mouse
+5 cm (actual size)
+; 1 model got no supports: see Automatic supports for why
+; 1 model was deleted before it was done
+; failed: {}
+; its supports were removed
+; kept as loaded: no other way up holds it measurably better
+; the cut face is too thin for alignment pegs
+; the film's largest pull on supported parts {} N, as loaded {} N
+; {}
+; {} differed from yours and were added under new names
+; {} had the name of one of yours and came in under a new name
+; {} has no key now
+; {} models got no supports: see Automatic supports for why
+; {} models were deleted before they were done
+; {} moved aside to a free spot
+; {} object(s) are too big for the printer: scale or cut them (one without supports is tilted to fit when it can be)
+; {} object(s) stay where they were: Arrange makes at most {} new plates at a time, so arrange again for more
+; {} object(s) went to plate {}
+; {} object(s) went to plates {}-{}
+A bevel around the peg's tip so it finds its socket
+A copy of the plate was saved automatically {}.
+A copy of the plates in {} tabs was saved automatically {}.
+A download is already running.
+A drawn row of supports stops where the surface bends more sharply than this.
+A few ultra-light tips on undersides too steep to need support, so tall parts leaning out over them do not sway
+A finer grid follows the shape more closely but takes longer
+A model's own settings show when it is selected.
+A newer OffGrid Slicer is ready to build ({} change(s)): Help › About OffGrid Slicer
+A newer version of these files was saved:
+A pause waits before the next layer, never during one
+A peg on one part and a matching socket in the other, so the parts line up when glued
+A print is running and the printer has not said which file; try again after it ends.
+A print over USB is running: stop it, or wait until it has finished, before closing.
+A print with these settings came out well: keep them exactly as they are from now on
+A printer profile you saved
+A row of supports along the edge of each painted area
+A short support onto the model surface just below the click (Control+Option+click)
+A small project that leaves models in the files they were loaded from, as long as those still have them as they are: keep those files with it
+A spot in the middle of each area, the area being measured larger: turn the printer's light on and put the meter on it
+A support at every grid point under the selected model
+A support carrying branches may stand on a neighbour in turn, and each trunk thickens to carry what stands on it: fewer supports reach the plate, for a little more resin
+A support down to the plate, or onto the model below
+A support that would stand on the model leans past it to the plate instead, so the model's surface stays clean (automatic and painted-area supports)
+A thin plate printed first on the build plate, which the supports stand on. It sticks well and holds them steady.
+AI assistants cannot connect: {}
+AI assistants connect through the temporary folder: the settings folder's path is too long
+API key
+About OffGrid Slicer
+Accept passing through the model
+Actual size
+Adaptive base
+Add
+Add a change by height
+Add a model to slice.
+Add a project
+Add a {} someone shared as a file
+Add alignment pegs
+Add as a new model
+Add drain hole to cup {}
+Add drain holes automatically
+Add drain holes to all {} cups
+Add drain holes to the pockets
+Add models…
+Add shape or text
+Add shape or text…
+Add support grid
+Add supports
+Add the presets in a file a friend sent
+Add to "{}"
+Add to the plate
+Add {} drain hole(s)
+Add {} support(s)
+Added a branch
+Added a mini support
+Added a support
+Added a support and its mirror
+Added a support; its mirror found no surface to stand on
+Added area supports
+Added braces
+Added grid supports
+Added support presets: {}
+Added {}
+Added {} as {} new plate(s)
+Added {} drain hole(s)
+Added {} drain hole(s); the plate closes every way out of {} pocket(s): raise the model on supports
+Added {} model(s) from {} to the plates
+Added {} model(s) from {} to the plates ({} new)
+Adding supports: on the nearest support · mini
+Address
+Adds a backup's profiles and presets; nothing of yours is replaced
+Adds a small ball of this size where the tip touches the model, so the support snaps off there. 0 leaves it out.
+Adjust until the 5 cm ruler matches a real ruler
+Advanced
+After slicing, Cmd+L jumps to a layer by its number.
+After {} min
+Aggressiveness
+All
+All models
+Allow
+Allow changes to these proven settings
+Already as it was opened: nothing to reset
+Already on plate {}
+Already preparing everything
+Also anti-alias and blur supports and rafts
+Also brace supports to their neighbours on the diagonal: on every other one, or on all. Stiffer against twisting; more resin.
+Also change…
+Also each click, key, setting and agent call (never text typed into fields)
+Also send to my phone with Pushover
+Also switch to resin settings for this printer: the ones last used with it, else the maker's recommended ones
+Also the retract distance
+Always
+Ambient occlusion
+An 85.6 × 54 mm card on the plate beside the models
+An AI assistant is using the app
+An SL1 gives only the first layer the bottom exposure, then fades to the normal one over {} layers, not {} full bottom layers
+An island is a part that starts in mid-air, such as a hanging point. Without a support of its own it has nothing to print onto and fails.
+An island's own tip holds it as it starts; once the part growing from it weighs enough, more tips go under it
+An island's part at least this big (by volume) gets this size's extra tips.
+An overhang support holding at least this much model (by volume) gets the large load's type.
+An overhang support holding at least this much model (by volume) gets the medium load's type.
+An overhang support's load is the model standing over its share of the underside, up to the first gap.
+Anet N4
+Anet N7
+Another download is running.
+Another outline row further in
+Anti-aliasing
+Anycubic Photon (Chitu)
+Anycubic Photon D2
+Anycubic Photon Mono
+Anycubic Photon Mono 2
+Anycubic Photon Mono 4
+Anycubic Photon Mono 4 Ultra (pm4u)
+Anycubic Photon Mono 4K
+Anycubic Photon Mono M3
+Anycubic Photon Mono M3 Max
+Anycubic Photon Mono M3 Premium
+Anycubic Photon Mono M5
+Anycubic Photon Mono M5 Pro
+Anycubic Photon Mono M5S
+Anycubic Photon Mono M7 (pm7)
+Anycubic Photon Mono M7 Max (pm7m)
+Anycubic Photon Mono M7 Pro (pwsz)
+Anycubic Photon Mono SE
+Anycubic Photon Mono SQ
+Anycubic Photon Mono X
+Anycubic Photon Mono X 6K / M3 Plus
+Anycubic Photon Mono X 6Ks
+Anycubic Photon Mono X2
+Anycubic Photon P1 (pp1)
+Anycubic Photon P1 Max (pp1m)
+Anycubic Photon S (photons)
+Anycubic Photon S (pws)
+Anycubic Photon Ultra
+Anycubic Photon X
+Anycubic Photon Zero
+Anything worth remembering; not part of the name
+Apply XY compensation to supports and rafts too
+Apply shape
+Area being measured: row {} column {}
+Arrange
+Arrange all
+Arrange all objects
+Arrange the plate
+Arrange the plate to fit everything on it
+Arranged
+Arranged {} object(s)
+Arranging may turn models on the plate so that more of them fit.
+Arranging the plate…
+Arrow keys to move · Esc to close
+Arrow keys: other files · Esc closes · Print and Delete ask first
+Arrow keys: other prints · Esc closes
+Ask
+Ask every time
+Asks before anything starts
+At layer {} of {}.
+At least {} mm
+At the top of an area supports are this many times as far apart as at its bottom
+Attach onto a model…
+Attached {}
+Auto-orient
+Auto-orient chooses the turn and lift.
+Auto-orient failed: {}
+Auto-support
+Automatic
+Automatic hole diameter
+Automatic orientation lifts the model off the plate onto supports, by Lift. Off: it rests on the plate.
+Automatic supports
+Automatic supports only where you painted with Paint supports; a model with nothing painted gets none
+Automatic supports replace only those placed automatically, and space their tips from the ones you placed or changed
+Automatic supports that reach the build plate stand on the points of the plate grid, one to a point, so their bases line up in tidy rows.
+Automatic supports were cancelled
+Autosave
+Autosave failed: {}
+Autosaved version
+Back
+Back as it was when you opened it: its place, turn and size, in one step (Cmd+Z takes it back)
+Back to the built-in values
+Back to the maker's values
+Back to the values from {}
+Back to the whole sliced model
+Back to your saved values
+Back up settings
+Back up settings…
+Back where they are in the files they were loaded from, keeping their turn and size: parts made to fit together come back together
+Backup not written: {}
+Baking normal map
+Baking…
+Balanced
+Ball
+Bank card for scale
+Bar width
+Base diameter
+Base plate
+Base side
+Base straight under the tip (Option+V)
+Batch
+Batch finished: {} file(s) written, {} failed
+Batch…
+Beams up, across and front to back, crossing on a grid. Braces the walls in every direction.
+Best surface
+Block
+Blur
+Blur outward only
+Border
+Bottle volume
+Bottom
+Bottom and transition layers keep their own settings
+Bottom exposure
+Bottom exposure time
+Bottom layers
+Bottom retract distance
+Bottom steps
+Brace all
+Brace branches to a second support
+Brace selected model
+Brace supports
+Brace supports taller than
+Brace tall supports
+Brace them
+Braces
+Bracing and plate grid
+Branch
+Branch reach
+Branch short supports onto taller ones
+Branch the selected supports off taller ones
+Branches
+Branches per support
+Brand
+Break point
+Bring in a model
+Bring in models
+Brush
+Brush size
+Build height
+Building… this takes a few minutes
+Built from {}
+Built in
+Built in: Light, Medium and Heavy support shapes; automatic spacing is 3 mm for Medium, 4 mm for Light and 2.5 mm for Heavy
+Built-in
+Built-in presets are in every copy of the app: duplicate one to share it
+Built-in presets cannot be changed: save as a new preset instead
+Built-in presets cannot be renamed or deleted
+Built-in profile
+Built-in profiles are read-only: use Save as
+Built-in profiles cannot be deleted
+Built-in profiles cannot be renamed: use Save as
+Button 1 fits the view, button 2 looks from the top
+By its print file
+CWS file to print over USB
+CWS with slice.conf
+Came off the plate
+Camera
+Camera failed: {}
+Camera paused while sending
+Cancel
+Cancel downloading {}
+Cancel the download
+Cannot hollow: the object's transform is degenerate
+Centre
+Change another normal-layer setting from this height up
+Change printer or resin
+Change settings from this layer up
+Change the Prepare settings
+Change the Wi-Fi of {}…
+Change the arrange settings
+Change the hollowing
+Change the island check
+Change the layer height, exposure, bottom layers and lift
+Change the raft
+Change the recordings folder
+Change the repair settings
+Change the shape of
+Change the solid areas of
+Change the support preset
+Change the support settings
+Changed {} drain hole(s)
+Changed {} support(s)
+Changes by height
+Changes go to every support on the plate and to new ones.
+Changes go to every support on the selected model and to new ones.
+Changes go to every support on the selected models and to new ones.
+Changes go to the selected supports and to new ones.
+Change…
+Changing {}
+Check and print
+Check and repair
+Check before printing
+Check connection
+Check for updates
+Check for updates automatically
+Check it is on and on the same Wi-Fi as this Mac. Find printers in the Printer panel looks again, or save prints to a USB stick.
+Check supports
+Check this printer
+Check while editing
+Checked supports on {} model(s): every place held
+Checked supports on {} model(s): {} problem(s), see Supports
+Checking drain holes and suction cups
+Checking for updates
+Checking supports
+Checking the file
+Checking the plate…
+Checking the printer
+Chitu CBDDLP
+Chitu CTB
+Chitu CTB v3
+Choose a PNG picture…
+Choose a printer first.
+Choose a printer profile for the connected printer in the printer list
+Choose folder…
+Choose the USB port first; the controls are not used while printing
+Choose the USB printer's screen under Print over USB first
+Choose the folder where you keep your STL, OBJ and 3MF files.
+Choose the printer's make
+Choose the printer's screen first
+Choose where recordings are saved
+Clean the vat
+Clear all
+Clear every part
+Clear list
+Clear paint
+Clear search
+Clear selected
+Clear the search (Esc)
+Clear {}
+Click a key to change it, then press the new keys (Esc: keep it).
+Click a point on another model
+Click a support
+Click a support to remove it
+Click a support to select it, Shift+click for more
+Click a support to select it, Shift+click to add more; Delete removes them.
+Click an object to select it
+Click for details and to change the printer or resin
+Click it again to clear it
+Click on a model
+Click on a model to add a support
+Click on a model where the text or shape should be cut in (Esc to finish)
+Click on a model where the text or shape should stand out (Esc to finish)
+Click on the model to add a drain hole
+Click on the model where a drain hole should go; drag a hole to move it
+Click the current rating again to clear it
+Click the face that should rest on the plate
+Click the point of the model that should touch another model
+Click to turn it off
+Click two points
+Click two points on a model to measure (Esc to finish)
+Click where the model must stay solid when hollowed
+Close
+Close cracks where two edges should meet
+Close holes
+Close holes and fix flipped or stray faces as each model is imported, with the Repair settings
+Close problem
+Close sidebar
+Close tab
+Close what's here and open the project (Cmd+Z brings it back)
+Close {}
+Closer supports under large flat overhangs
+Closes holes, turns inside-out faces and removes broken triangles so the model slices cleanly.
+Closing the previous stream...
+Closing to update to {}: OffGrid Slicer opens again in a moment
+Cmd
+Cmd+
+Cmd+,
+Cmd+1, Cmd+2 and Cmd+3 make the selected supports light, medium or heavy.
+Cmd+Arrows
+Cmd+C
+Cmd+C / X / V
+Cmd+F
+Cmd+L
+Cmd+N starts a new project; Cmd+Z brings the old one back.
+Cmd+O
+Cmd+Option+1 to 4 saves a camera view; Option+1 to 4 goes back to it.
+Cmd+Q
+Cmd+V
+Cmd+X
+Colour
+Combine into {}
+Comment
+Compensate supports
+Completed
+Cone
+Confirm
+Connect
+Connect to the USB printer
+Connected
+Connected printer
+Connected to the 3Dconnexion driver
+Connected: {}
+Connecting
+Connecting…
+Contact depth
+Contact diameter
+Continue
+Control the printer
+Control+1-8 · Control+9
+Control+Tab · Control+Shift+Tab
+Coolsiga FinderOne (CSR)
+Copied
+Copied "{}" as "{}"
+Copied "{}" as "{}", now in use for new supports
+Copied the hole: {} mm wide, {} mm deep
+Copied the support's settings: right-click others to paste them
+Copied {} object(s)
+Copies in the same place, selected, to drag elsewhere (Alt+D)
+Copies of the selection, then the plate is arranged
+Copy
+Copy a detailed report to paste into an AI assistant, which can explain it
+Copy a support's settings first
+Copy for AI
+Copy hole settings
+Copy problem report
+Copy settings
+Copy these problems, the settings behind them and the app's tools that mend them, to paste into an AI assistant that can fix them
+Copy, cut, paste
+Copy, group, hide, reset
+Cost
+Could not check: {}
+Could not cut: {}
+Could not eject {}: {}
+Could not export: {}
+Could not find {} on the network
+Could not open the USB port {}: {}
+Could not open {}: {}
+Could not place a drain hole there
+Could not reach the printer: {}
+Could not read the file list: {}
+Could not read the history: {}
+Could not read the mask image {}: {}
+Could not read the print journal: {}
+Could not read the printer's files to pick a free name: {}
+Could not read {}: {}
+Could not reload: {}
+Could not reset preferences: {}
+Could not run curl: {}
+Could not run open: {}
+Could not save preferences: {}
+Could not save the Wi-Fi network to {}: {}
+Could not save the mask image {}: {}
+Could not save the print journal: {}
+Could not save: {}
+Could not send {}: {}
+Could not start the camera: {}
+Could not start watching {}: {}
+Could not switch user: {}
+Could not write {}: {}
+Creality Halot
+Creality Halot (CXDLP)
+Creality Halot Mage (CXDLP v4)
+Creases and where models meet the plate look darker
+Crossed
+Ctrl
+Ctrl+
+Ctrl+Cmd+S hides the side panels for a bigger view; press it again to bring them back.
+Cube
+Cup {}, {}: {} mm² at {} mm{}
+Cures a thin film over the whole screen that catches the bits left in the vat: lift it out afterwards. The screen mask is used if it is on.
+Currency
+Currency code, e.g. USD or EUR
+Current settings
+Custom settings
+Cut
+Cut across
+Cut and split
+Cut holes into the model
+Cut in
+Cut out as a hole
+Cut position
+Cut the drain holes into the model itself, for good: exported models and other programs then have them. Undo puts them back.
+Cut the model in two along the plane; the cut faces are closed
+Cut {} drain hole(s) into {} for good
+Cut {} into 2 parts
+Cut {} into {}
+Cylinder
+Darker (lithophane)
+Darker corners
+Deepen the hole through the wall into the hollow inside
+Default
+Delete
+Delete "{}" from the printer? This cannot be undone.
+Delete (Backspace); also removes what stands on them
+Delete drain hole
+Delete entry
+Delete preset
+Delete support
+Delete the preset "{}"? This cannot be undone.
+Delete the selection
+Delete this plate
+Delete {}
+Delete {} from your profiles?
+Deleted "{}".
+Deleted plate {} (Cmd+Z brings it back)
+Deleted support preset "{}"
+Deleted {}
+Deleted {}; now using {}
+Delete…
+Deleting another file.
+Deleting failed: {}
+Deleting file
+Dense lattice
+Density
+Depth
+Deselect
+Deselect supports, stop the tool
+Details of {}
+Detection step
+Diagonal neighbours
+Diagonal walls
+Diameter
+Different lift and retract for the first layers, up to a height
+Dilate
+Dim or hollow this model inside as it is sliced, as Inside in Print settings says. Off keeps it solid.
+Dim the trimmed rim instead of switching it off
+Dimmed
+Disc
+Discard
+Disconnect the USB printer
+Disconnect the printer controls before printing: they hold the USB port
+Disconnect the printer controls in the 3D Printer tab first
+Disconnected
+Disk Image
+Distance between the inside walls (one repeat of a gyroid)
+Don't allow
+Don't ask when the app starts
+Don't save
+Done
+Double-click to rename
+Double-click to rename (F2)
+Double-click to rename, drag to move
+Down {} mm
+Download
+Download all
+Download all recordings
+Download cancelled: Resume carries on where it stopped
+Download {}
+Downloaded to {}
+Downloading recordings
+Drag a dot to move a tip or base, a ring to bend the support there.
+Drag a handle to stretch along that axis, or the middle box to resize evenly; drag anywhere else to turn the view
+Drag a ring to turn about that axis (Shift: 15° steps); drag anywhere else to turn the view
+Drag a support's ends to move them: the tip over the model, the base over the plate. Option+drag changes the angle
+Drag across the model to add a row of supports. While on, a drag that starts on the model draws instead of turning the view
+Drag an arrow to move along its axis, or the square to slide over the plate; drag anywhere else to turn the view
+Drag its arrows or square to move the selection
+Drag its handles or middle box to resize the selection
+Drag its rings to turn the selection
+Drag over a model's underside; Shift+drag erases
+Drag over a model; Shift+drag erases
+Drag to change the angle
+Drag to change the foot
+Drag to move the base. Option+drag: height
+Drag to move where it touches the model. Option+drag: angle
+Drag to resize, click to close
+Drag to see the print up to a layer, or scroll over it. Up and down arrow keys: one layer (Shift: 5); Page Up and Page Down: 10
+Drag to turn the view; hold Shift to snap to the nearest side, edge or corner. Double-click for the home view (Option+H)
+Drain hole
+Drain hole diameter
+Drain hole {}
+Drain holes
+Drain holes are cut square instead of round.
+Draw by dragging
+Draw the models' triangle edges
+Drawing the layer
+Drawing the other plates
+Drawn supports keep the spacing from supports already there too
+Draws the 3-D view with fewer pixels on sharp screens, for less heat and battery use
+Drew {} supports
+Drill a drain hole into this pocket by the shortest way out that the plate does not close
+Drop an STL, OBJ or 3MF on the window, or press
+Drop to plate
+Dropped off the plates: put back where it was
+Duplicate
+Duplicate beside
+Duplicate in place
+Duplicated {} support(s) in place: drag their tips and bases to move them
+Duplicate…
+Each branch is also joined to a second neighbour, so it stands steadier.
+Each drain hole ({})
+Each drain hole ({}, {} not draining)
+Each file's print time, resin, cost and height, and the totals, in the output folder
+Each layer
+Each layer:
+Each model is placed alone on the plate and sliced with the current printer, resin and support settings. The plate is cleared first.
+Each model is turned and lifted to print best, instead of by Turn and Lift.
+Each one would stand where a support already stands: nothing added
+Each press of the sensor's button fills the area being measured, then moves to the next area
+Each support you add also gets a twin on the other side of the model's middle: left–right or front–back. Off adds one at a time.
+Each user has their own settings, printer and resin profiles and support presets. The open project stays when you switch.
+Eco mode
+Edge flare
+Edit
+Edit shape or text
+Edit shape or text…
+Edit supports
+Edit the selected shape or text
+Effects on supports
+Eject {}
+Ejecting {}…
+Elegoo (SDCP)
+Elegoo (older Wi-Fi)
+Elegoo GOO
+Elegoo GOO V5 (Jupiter 2)
+Emake3D Galaxy 1 (QDT)
+Empty pixels between patches
+End
+Ended
+Enter the printer's IP address
+Enter the printer's IP address first
+Esc
+Estimate with light-off delay
+Even
+Even out a screen that lights some areas more than others, from the readings below.
+Evens out the light of the screen: measure each area with a UV meter (first row = top of the layer image) and enter the readings. Brighter areas are dimmed to match the dimmest. Save the printer to keep them.
+Every area gets the reading of the area being measured
+Every model in the batch is scaled by this much.
+Every model is repaired with these settings as it is opened, before you see it.
+Every model is turned by this much about each axis, in degrees.
+Every other
+Every preference goes back to how it was when the app was installed: image settings, shortcuts, look, language, units and the rest. Your printer and resin choice, recent files, printer connections, profiles and presets stay. A copy of the old preferences is kept.
+Every printer the app knows, with the maker's photo, to search and pick from
+Every recording is already downloaded.
+Every support of the selected model, or of all models
+Every {} min
+Everything
+Everything else still works. Save prints to a USB stick and plug it into the printer.
+Expected time
+Export
+Export OBJ with normal map…
+Export all {} plates…
+Export folder
+Export low-detail model
+Export models
+Export models (STL, OBJ, 3MF)…
+Export original models
+Export original models…
+Export preset…
+Export slices
+Export slices to file
+Export slices…
+Export support preset
+Export the selected models
+Export them as loaded, without supports
+Export {}
+Exported and sent prints are listed here.
+Exported {}
+Exported {} object(s) to {}
+Exported {} object(s) to {}. {} hole(s) of other shapes are cut only when slicing.
+Exported {} plate(s) to {}
+Exported {} to {}
+Exported {} with its material and normal map ({}) to {}
+Exporting
+Exporting plate {} of {}
+Export…
+Exposing
+Exposure
+Exposure time
+Exposure {} · waits {} · moves {}{}
+Exposure, lift and the file type all come from these two. You can change them any time in the Prepare panel.
+Extra tip spacing
+Extra tips go only where the underside is no steeper than this.
+Extra tips on undersides up to
+Face angle
+Failed
+Fast tilt
+Fastest
+Fewer supports reach the plate; short ones stand on a neighbour's shaft
+Fewer triangles, same shape: lighter files and a faster app for huge scans. The export also keeps the fine detail as a normal-map texture.
+File
+File names
+File position
+File size
+File window
+File {} of {}: {} — {}
+Files on the printer
+Fill
+Fill every area with this reading
+Fill in
+Fill in the brand and the resin name first
+Fill line
+Fill the empty parts with what is written now, to edit
+Fill the inside
+Fill the readings from a PNG mask (white = full light, darker = dimmed), averaged over each area of the grid
+Filled the line
+Fills a hollowed model with thin struts that brace its walls, so large, thin walls do not cave in while printing. From the left, at the same spacing and density: pillars, lattice, dense lattice.
+Find in the journal
+Find islands
+Find islands leaves out islands smaller than this.
+Find islands leaves out islands that already have a support under them.
+Find on the network
+Find printers
+Find supports through the model
+Find your printer on Wi-Fi
+Find, watch and send to your printer
+Finding the best orientation
+Finds your printer and sends prints over Wi-Fi.
+Fine
+Finished
+Finished: {}
+Finishing
+Firmware
+First-stage lift after each layer
+Fit all plates
+Fit all plates in the view
+Fit gap
+Fit the models in the view
+Fit the view
+Fit to build volume
+Fit to scene
+Fit view
+Fix supports through the model
+Fix the settings marked in red first
+Fix the {} in Print settings: {}
+FlashForge SVGX
+Flat view, no perspective: click for perspective
+Folder
+Folder for print files
+Folder for the plates' print files
+Folder with your models
+Font
+Font file
+Font file…
+Foot break point
+For printer
+For printers the computer drives, such as the Wanhao D7: the USB cable carries the printer's G-code and its screen is plugged in as a second display. Keep this app open while it prints.
+For you: what to remember about it
+Format
+Found the Mango UV sensor ({}). Put it on the area being measured and press its button.
+Found your printer
+From
+From a height upward, use another layer height, exposure or other normal-layer setting (until the next change). Bottom and transition layers keep their own.
+From above, at the model's real size on this screen
+From the printer's web page; leave empty if it asks for none
+From this height up, print with another resin's layer height, exposure, waits, moves and light
+Front
+Front-back
+G-code
+G-code console
+G-code to send
+G-code {}
+GR1 Workshop
+Gap inside the outline
+Gaps in the model surface on this layer were closed
+Get started
+GitHub has no newest version to give (HTTP {})
+Give them the shape settings in Support type
+Give this model a raft unlike the others'; off, it takes the plate's
+Go back to the values last saved in this profile
+Go to Prepare
+Go to Preview
+Go to a layer
+Go to the plate as it was after this
+Goal
+Graphics card
+Grey compensation
+Grey from how much of each edge pixel the model covers, instead of ramps along stair steps
+Grey offset
+Grey steps were undone; click one to redo up to it.
+Grid
+Grid or diagonal inside walls close the inside of {} into cells that trap resin, drain holes or not. Set Inside in Print settings to Lattice or Gyroid and add drain holes, or to Solid
+Grid supports go under surfaces flatter than this; steeper ones are left alone.
+Grid walls
+Group
+Grouped {} models into {}
+Grow (positive) or shrink (negative) every outline. The bottom value is the elephant-foot compensation; transition layers blend between the two
+Grow branches into trees
+Grow outline
+Guided tour
+Gyroid
+HD anti-aliasing
+Has changes that are not saved
+Header
+Heavier supports where they hold more: islands by their size, overhangs by how much model stands over them
+Heavier where it starts
+Heavy
+Heavy above
+Height
+Help
+Help › Show tips brings them back
+Hidden supports are still printed.
+Hide
+Hide every other model; press again to show them all
+Hide everything below this too (Option+PgDn / PgUp)
+Hide everything past a plane, to look inside. PgDn / PgUp move it, Home turns it off
+Hide marks
+Hide or show
+Hide or show supports
+Hide or show the panels
+Hide or show the selection
+Hide selected
+Hide the mask
+Hide the measuring spots
+Hide the test image
+Hide tips
+Hide {}
+High
+High viscosity tilt
+Higher works faster; lower keeps the shape a little better. 7 suits most models.
+Highest allowed: {}
+Highest the platform can go
+History
+History…
+Hold Shift while dragging to remove supports instead
+Hold a ruler to the 5 cm mark; if it is off, set Screen scale under View
+Hold surfaces flatter than
+Hold up wide ceilings inside a hollowed model's cavity too; those supports stand on the cavity floor
+Hole {}
+Hollow
+Hollow again
+Hollow again to apply
+Hollow again to keep this part solid
+Hollow and drain holes
+Hollow inside while slicing
+Hollow inside while slicing:
+Hollow spaces smaller than this are left solid: too small to be worth hollowing and draining.
+Hollow with no drain hole, so resin stays trapped inside: {}
+Hollow, with drain holes
+Hollowed: {} ml removed, 1 cavity
+Hollowed: {} ml removed, {} cavities
+Hollowing
+Hollowing again for the new size
+Hollowing failed: {}
+Home
+Home view
+Home view · orthographic on or off · upside down or not
+Homing
+Hover colors, folds, menus and tips change at once instead of fading. On by itself when the Mac reduces motion.
+How big the model is, as a share of its size in the file it came from: 100 % is that size.
+How big the normal map picture is, in pixels. Bigger keeps finer surface detail.
+How big the shape is that Keep solid keeps solid where you click.
+How bright this area of the screen measured, in the meter's own units. Brighter areas are dimmed to match the dimmest.
+How deep the raft is front to back, in percent of the model's depth. Raise it so the raft reaches past the outer supports.
+How deep the shape is, front to back.
+How deep the tip sinks into the model. Deeper holds better but leaves a bigger mark. Raise it if the print comes off its supports.
+How deep this drain hole goes into the model.
+How did it print?
+How did the print go?
+How each step between two supports is braced. Single: one diagonal, turning each step. Crossed: an X, strongest, uses more resin. Mix: single low down, crossed at the top.
+How far a drain hole reaches past the wall into the hollow, so that it surely opens into it.
+How far a short support may reach sideways to stand on a taller neighbour.
+How far apart Arrange places the models on the plate. More room makes them easier to reach and to tell apart after printing.
+How far apart the extra tips under a heavy island are.
+How far apart the pads of a pixel raft are. Closer pads hold better; wider spacing uses less resin and lets resin drain between them.
+How far apart the points of the plate grid are. Snapped automatic supports stand on them, and Add support grid puts one at each under a flat underside.
+How far apart the steadying tips are.
+How far apart the struts inside the hollow are. Closer struts brace the walls better, for a little more resin.
+How far apart the supports along a painted area's edge are.
+How far apart the supports are along a line you draw.
+How far apart the supports filling a painted area are.
+How far apart the tips stand under an overhang. Closer tips hold better but leave more marks. The support types use 4 mm (Light) to 2.5 mm (Heavy).
+How far apart the tips under one island are.
+How far from upright a support may lean to get round the model.
+How far inside the first outline row the second one stands.
+How far inside the painted edge the outline row stands.
+How far the build plate rises after each layer to peel it off the film. Raise it if layers stay stuck to the film.
+How far the letters stand up from the base plate.
+How far the model is turned about each axis, in degrees: X and Y tip it over, Z turns it on the plate.
+How far the peg stands out of the cut face
+How far the raft reaches round the model's footprint: 100 % follows the footprint itself, more reaches further out. Larger holds better on the plate.
+How far the raft's edge slopes out, in percent of its thickness. A gentler slope is easier to get a scraper under; 0 gives a straight edge.
+How far up from where an island starts its part is weighed, to judge how heavy it gets.
+How fast the build plate comes back down after each layer. Too fast pushes the resin and the film; slower is gentler.
+How fast the build plate rises after each layer. Slower is gentler on the print and its supports; faster prints sooner.
+How fast the last part of the way down goes in a two-stage retract. Slower lets the resin flow out from under the plate.
+How fast the layers play: each click goes faster, then back to 1×
+How fast the second part of a two-stage lift goes. Once the layer is off the film it can go faster without harm.
+How finely Find islands looks: Quick may miss islands under half a millimetre, Normal finds them down to about 0.2 mm, Fine down to about 0.1 mm but slower.
+How finely the model is searched, layer by layer, for islands and overhangs. Smaller finds more but takes longer.
+How high each brace climbs. Shorter steps give more braces: stiffer supports, more resin. Supports find their neighbours on a grid this size too.
+How high every model is lifted off the plate onto supports. 0 leaves the model where it lands.
+How high over the build plate the lowest brace starts. Raise it to keep the braces clear of the raft.
+How high the model stands above the build plate on its supports. Higher gives room for stronger supports and keeps the model clear of the raft.
+How high the model's lowest point is over the build plate. Raise on supports, under Orientation, sets it for you.
+How it prints
+How it was sliced
+How large each pad of a pixel raft is, in percent of the pad spacing. Larger pads join into one solid raft; smaller ones leave gaps between them.
+How large the raft is, in percent of the model's footprint. Larger holds better on the plate; smaller uses less resin.
+How long each side of the pyramid's square base is.
+How long the light cures each layer. Too short and layers come out weak or missing; too long and fine detail swells. Start from the resin maker's value.
+How long the light cures the first layers, so the print sticks to the build plate. Raise it if prints come off the plate.
+How long the narrow tip is before the support gets thick. A longer tip keeps the thick part away from the model; a shorter one is stiffer.
+How long the print took on the printer; 0 when not noted
+How many columns and rows of areas the screen was measured in.
+How many copies of the selection Make copies adds. The plate is arranged after, so they all fit.
+How many holes Add drain holes automatically puts in each hollow model.
+How many layers at the start get the bottom exposure time. A few are enough to hold the print on the plate.
+How many short supports may branch off one taller support.
+How many steps from the bottom up are braced in the bottom pattern.
+How many steps under the model are braced in the top pattern.
+How many triangles the simplified model keeps. Fewer makes a smaller file, with less detail.
+How much of the hollow the struts fill, which sets how thick each strut is. More is stronger, and heavier.
+How much thicker the relief gets from its thinnest to its thickest parts.
+How painting marks the model: a round brush where you drag, a whole flat face, a smooth area up to its sharp edges, or a loop you draw round it.
+How print files reach the printer over Wi-Fi or a cable
+How strong the light is, in percent of full power. Less light cures each layer less, as a shorter exposure does.
+How tall the capital letters are.
+How tall the low wall round the raft is. A taller wall makes the raft stiffer and gives a scraper an edge to push against.
+How tall the shape is.
+How the bottom steps are braced: one diagonal (single) or an X (crossed).
+How the inside of a painted area is filled: spread evenly with the lowest points first, on a square grid, or in rings inside the outline.
+How the steps between the bottom and the top are braced: one diagonal (single) or an X (crossed).
+How the top steps, just under the model, are braced: one diagonal (single) or an X (crossed). Crossed here stops the model swaying.
+How thick a brace may be, and never thicker than the supports' tips. Thicker is stiffer, but harder to break off.
+How thick each layer is. Thinner layers show finer detail and smoother curves but take longer to print.
+How thick the low wall round the raft is. A thicker wall makes the raft stiffer, so it bends less while it is pried off.
+How thick the pegs are, across.
+How thick the plate under the letters is; 0 leaves the letters on their own.
+How thick the raft is. A thicker raft is stiffer and easier to get off the plate; a thinner one uses less resin and prints faster.
+How thick the relief is where it is thinnest.
+How thick the ring's band is.
+How thick the support is. Thicker supports are stiffer and carry heavy parts; thinner ones use less resin. The support types use 1 mm (Light) to 3 mm (Heavy).
+How thick the wall of a hollowed model is. Thicker walls are stronger; thinner ones use less resin. Most prints are fine at 2 to 3 mm.
+How wide each drain hole is. A hollow model needs holes so the liquid resin inside can drain out and be washed out; wider drains faster.
+How wide the bars of a grid or web raft are. Wider bars hold better; narrower ones use less resin.
+How wide the brush paints.
+How wide the disc is that the support stands on. Wider sticks to the build plate better: raise it if supports come off the plate. The support types use 6 mm (Light) to 12 mm (Heavy).
+How wide the holes are that Add drain holes automatically makes.
+How wide the raft is, in percent of the model's width. Raise it so the raft reaches past the outer supports.
+How wide the relief is; its height follows the picture's shape.
+How wide the ring is, across its outside.
+How wide the round shape is, across.
+How wide the shape is, left to right.
+How wide the tip is where it touches the model. Wider holds better but leaves a bigger mark. The support types use 0.3 mm (Light) to 1 mm (Heavy).
+How wide this drain hole is.
+IP address
+If macOS asks now, choose Allow to send prints over Wi-Fi, or Deny to use a USB stick.
+Ignore
+Image
+Image quality
+Image settings apply to every printer and resin profile and are remembered between sessions.
+Import
+Import STL, OBJ or 3MF files, or drop them on the window. Library shows a folder of your own models.
+Import a model (STL, OBJ, 3MF) or open a project (.rsproj).
+Import canceled
+Import model or project…
+Import models
+Import or open
+Import presets…
+Import support presets
+Import {}
+Imported {} as {}
+Imported {} object(s)
+Importing
+Import…
+In a new tab
+In use
+In use: {}
+Infill (struts inside)
+Inside
+Inside hollow models
+Inside in Print settings is Solid now, so every model prints solid
+Inside light
+Inside spacing
+Inside wall
+Instead of what's here
+Invert
+Invert section
+Island supports
+Island tip spacing
+Islands
+Islands at least this large (by area) get the large load's support type.
+Islands at least this large (by area) get the medium load's support type.
+Islands smaller than this get no support of their own.
+Islands whose part grows to this size get extra tips under them.
+It gets your models ready for your resin printer and sends them to it. Three quick steps, about a minute, and you are ready to print.
+It reads only an encrypted print file the app cannot write yet; Phrozen says newer firmware also reads .prz, which is still to be tried on a real printer
+It turns, supports, arranges and slices everything in one go.
+Its first plate onto the first plate here, and so on; new plates for the rest
+Its plates after the plates here
+Join each new support to its neighbours, with the Bracing settings
+Join neighbouring supports with cross braces
+Join points closer than
+Keep
+Keep a journal of exported prints
+Keep clear of existing supports
+Keep pixels the model fills fully lit: the blur only adds grey outside the edge, so thin parts do not get thinner
+Keep solid
+Keep solid: click or drag over the model where it must stay solid (a peg, a thin part); Shift+click or Shift+drag takes it away. Hollow again to apply.
+Keep supports placed by hand
+Keep the library in iCloud Drive › {}: your other Macs see the same models
+Keep the model as it is and add another
+Keep the project
+Kept in
+Kept in this app's settings file on this Mac.
+Keyboard shortcuts
+Keyboard shortcuts…
+Klipper
+Klipper resin printer (zip)
+Language
+Large
+Large flat areas pull hardest when each layer peels off the film. This puts their tips closer together.
+Large islands from
+Large load
+Large overhangs from
+Lasso
+Last export: {}
+Last outcome
+Last started
+Latest: {}
+Lattice
+Lay flat
+Lay flat on a face…
+Lay flat…
+Layer
+Layer bar
+Layer height
+Layer height, exposure, bottom layers and lift
+Layer images (zip)
+Layer images and G-code (zip)
+Layer {} of {}
+Layers
+Layers after the bottom layers whose exposure steps down from the bottom exposure to the normal one, so the print does not change all at once.
+Layers and exposure
+Layers lighting more of the screen than this count as large ones, tilted slowly, in the file
+Layers printed
+Layers that start below this height
+Lean at most
+Lean supports around the model
+Leave them
+Leaves out any support that would start on the model, so none marks its surface; with Lean supports around the model, more of them reach the plate
+Leaves out models that stick out of the build area
+Left
+Left-right
+Letter height
+Level
+Level the platform…
+Library
+Lift
+Lift 2 distance
+Lift 2 speed
+Lift and retract
+Lift and retract in two stages with their own distance and speed
+Lift distance
+Lift imported models {} mm for supports
+Lift speed
+Lifting
+Light
+Light below
+Light inside, as a share of full light
+Light intensity
+Light off
+Light on
+Light, Medium and Heavy are the built-in presets
+Light-off delay
+Lighter (relief)
+Live
+Load
+Load from a mask image…
+Load the printer and resin settings this print was made with
+Log in as the printer's Settings › Network › Login credentials say:
+Logs
+Longer Orange 10
+Longer Orange 120
+Longer Orange 30
+Longest reach
+Look again
+Look for USB ports and screens again
+Look for my printer
+Look for printers at start
+Look for supports through the model after each change and show them in red
+Look from the back
+Look from the bottom
+Look from the front
+Look from the left
+Look from the right
+Look from the top
+Look from {}
+Look through the layers in Preview, then send it to the printer or save it to a USB stick.
+Looking for printers
+Looking for printers…
+Looking for the Mango UV sensor…
+Looking for your printer…
+Lost the printer: {}. Retrying…
+Low
+Low: no shadows. Medium: shadows. High: shadows and shading in creases.
+Lowering
+Lowest allowed: {}
+Lowest light level of any lit pixel, so faint edge pixels still cure
+M, then X / Y / Z
+MKS
+Made {} plug(s) beside the model, {} mm narrower than the holes: glue them in after draining
+Main
+Main settings
+Make
+Make a model again
+Make copies
+Make each separate piece of the model its own object
+Make heavy
+Make hole {} reach the hollow
+Make light
+Make medium
+Make solid
+Make the drive safe to unplug
+Make your first print
+Make {}
+Make {} a hole
+Make {} a model
+Make {} plug(s)
+Makerbase MDLP
+Makerbase MDLP v2
+Makerbase MDLP v2.1
+Making the raft
+Mango Drive
+Mango Drive {}
+Mango OS
+Mark as proven
+Mark parts of the selected model that start in mid-air
+Mask columns
+Mask image
+Mask rows
+Measure
+Measure how well the supports hold each model: places needing support with no tip in reach, islands longer than their tips hold, and the peel's pull on the tips
+Measuring…
+Medium
+Medium islands from
+Medium load
+Medium overhangs from
+Mend every problem above that has a fix, as one step
+Mend it now: the supports and holes it changes show on the model, and Undo puts them back
+Merge the selected models into one
+Middle
+Mini
+Minimise supports
+Mirror
+Mirror X
+Mirror Y
+Mirror across the {} axis
+Mirror the selection across that axis
+Mirror tool (then X, Y or Z)
+Mirror, measure and drain holes
+Misses the model: drag it onto the model's surface
+Mix
+Model file changed
+Model library
+Model library…
+Model simplified from {} to {} triangles
+Model sizes in
+Model with supports (STL)
+Models and projects you keep
+Models and supports cast shadows on the plate
+Models outside a new printer's plate
+Models outside the plate
+Models to batch
+Models {} ml
+Models, triangles, volumes, supports and size in the corner
+Modified
+Mono
+More automatic settings
+More hollowing settings
+More tips under heavy islands
+More tools
+More…
+Move
+Move the selection here
+Move the selection to plate
+Move the selection to the next plate (or a new one)
+Move the view with the 3D mouse
+Move them to new plates
+Move to plate
+Move tool
+Move, turn, scale and mirror with these tools. Hover a tool for its name and key; drag in the view to look around.
+Moved the support
+Moved {} model(s) outside the plate onto {} new plate(s)
+Moved {} model(s) to plate {}
+Moves the platform down to its home at the bottom
+Moves the platform up 5 mm and back down four times, from where it is
+Moving
+My supports
+Name
+Name: {}
+Names to use
+NanoDLP
+NanoDLP layer images (zip)
+NanoDLP plate
+NanoDLP, Mango OS, Photonic3D, Nova3D, Creality Halot, MKS, older Elegoo Wi-Fi, OctoPrint and Klipper printers: sliced plates are sent in the chosen printer's file format.
+Network name
+Network printer API key
+Network printer IP address
+New name
+New plate
+New project
+New project (Cmd+Z brings the old one back)
+New support
+New tab
+New tag…
+New user's name
+Next
+Next area
+Next plate
+Next tab · previous tab (also Cmd+Shift+] and [)
+Next tip
+Next, macOS asks whether OffGrid Slicer may accept incoming network connections. Your printer needs this to take a file from your Mac.
+Next, previous layer
+Next: Preview
+No 3Dconnexion driver: install it from 3dconnexion.com, then open the app again
+No Mango UV sensor answered: plug it in, then try again
+No USB printer port found: plug the printer in and turn it on.
+No change
+No changes to save
+No drain hole to paste onto
+No exact match. Showing close matches for '{}'.
+No file for a model the print checks warn about (islands, trapped resin, outside the build area); the list says why
+No files on the printer
+No folder chosen
+No islands: every region grows from one below it
+No key for this
+No longer printing
+No model selected
+No model surface within {} mm below; a mini needs one
+No past prints yet
+No perspective: sizes and lines stay true at any depth
+No picture
+No picture of this print
+No printer answered. Check it is on and on the same network, or type its IP address.
+No printer connected
+No printer connected yet: opens the 3D Printer tab to find it
+No printer found yet
+No printer matches “{}”
+No printer of these makes answered
+No problems found
+No recent files
+No recordings on this printer yet.
+No room for supports {} mm apart, or no model surface along the line
+No room left on the plate: the new model is beside it
+No room on plate {} for {}: it overlaps another model
+No room on plate {} for {}: nothing was moved
+No saved preset {}: save one under Support preset
+No settings found
+No settings match '{}'.
+No straight way out of this cup: the plate seals every path. Raise the model on supports.
+No support below to branch from; add a normal one first
+No support passes through a model
+No support preset "{}"
+No support preset is in use
+No support's shaft is below this point; pick a point above one
+No support: there is no room for one here
+No support: this point is too close to the plate
+No supports fit the painted area (does it face down?)
+No unsupported islands ({} already have a support)
+No view {} saved yet: Cmd+Option+{} saves one
+None
+None of them can branch: no taller neighbour within reach, or the model is in the way
+None: ask every time
+Normal
+Normal layers
+Normal map
+Normal retract distance
+Not connected
+Not connected to the printer.
+Not connected: the last report
+Not now
+Not recorded
+Not restored: {}
+Not said
+Not saved yet
+Not sent: the connected printer is not the {} these print settings are for
+Not sliced: supports or a raft reach past the plate's edge; move the models in
+Not sliced: {} model(s) do not fit the printer; scale or cut them
+Not sliced: {} model(s) reach outside the printable area; move them in or arrange the plate
+Not supported yet
+Not the printer chosen: sending to it is blocked
+Note
+Note on
+Nothing is printing.
+Nothing left on the plate to prepare
+Nothing to brace: no neighbouring supports within reach, or they are braced already
+Nothing to prepare: add a model, or show the hidden ones
+Nothing to repair
+Nothing to repair: the mesh is watertight.{}
+Nothing to slice: add a model first
+Nothing to undo yet
+Notifications
+Notify me when a print finishes
+Nova3D
+Now click where it should go on another model (Esc to cancel)
+Now printing
+Now using {}
+Now using {}'s settings
+Number of copies
+Number of drain holes
+Object
+Object details
+Objects
+OctoPrint
+Of the selected model, or of all models
+Off
+Off: only islands get supports
+OffGrid Slicer
+OffGrid Slicer Library
+OffGrid Slicer batch report
+OffGrid Slicer can look for your printer on your network, so you can send prints to it without a USB stick.
+OffGrid Slicer closes, puts the new version in its place and opens it again
+OffGrid Slicer did not close normally last time.
+OffGrid Slicer {} is out, but not for this kind of Mac yet
+OffGrid Slicer {} is out.
+OffGrid Slicer {} is out: closes, updates and opens again
+OffGrid Slicer.app
+OffGrid Slicer: a local, offline slicer for MSLA printers.
+Offer the last plates at start
+Offer to reload models when their file changes
+On
+On only when Grey compensation is on
+On only when Z lift and retract is on
+On patches from
+On the plate
+On the printer
+On the printer · {} of {}
+On the selected model
+On: the model grows or shrinks the same way in every direction, keeping its shape. Off: each axis scales on its own.
+Once a day, OffGrid Slicer reads the newest version's number from GitHub. Nothing about you or your prints is sent.
+One click: find the best orientation, raise the model, then place automatic supports and the raft
+One print file per plate, into a folder you choose
+One straight column under the tip (Option+P)
+Only shapes and text added here can be edited this way
+Only supports that stand on the plate
+Only the selected models, with their holes, supports and rafts, as a project of their own
+Only where painted
+Onto new plates
+Onto the plates here
+Open (as well as the import key)
+Open Print settings
+Open SLA (OSLA)
+Open a model…
+Open exported files with
+Open folder
+Open in {}
+Open in {} after every export
+Open it in a tab of its own, beside this one
+Open models or a project
+Open or close the sidebar
+Open printer screen
+Open recent
+Open sidebar
+Open the autosave
+Open the printer's web page
+Open the recordings folder
+Open with…
+Opened the autosave from {}; Save puts it in {}
+Opened {}
+Opened {} in the browser
+Opening files
+Opens the printer's USB port to move the platform, turn the light on and off, clean the vat or send G-code
+Opens the printer's own page in the browser
+Option
+Option+
+Option+1-4 · Cmd+Option+1-4
+Option+H
+Option+H brings the camera back to the starting view.
+Option+H · 0 · 9
+Option+PgDn / PgUp
+Option+Shift+O turns the selected model to the best printing angle.
+Option+Shift+S adds supports to every model on the plate.
+Option+click · Control+Option+click
+Or put it on a model:
+Orbit: drag · Pan: right-drag · Zoom: scroll
+Order the list by name
+Orient and support
+Orientation
+Oriented ({}): overhangs {} to {} mm², {} mm tall, {} orientations compared
+Oriented and supported 1 model
+Oriented and supported {} models
+Oriented: about {} supports ({} on the model), {} mm tall{}; {} orientations compared, the best {} tried with supports
+Orients, supports, arranges and slices every model. Or go step by step below.
+Orthographic
+Other
+Other app…
+Other network printers
+Outer diameter
+Outline
+Outline row
+Outline spacing
+Outline supports this far up from an area's lowest point get the Where it starts style
+Outline with wall
+Output folder…
+Outside the allowed {} to {}: kept as it came until you change it
+Overhangs with less air below than this bridge on their own.
+Own raft for the selected model
+Pack every model on the plate
+Pack every model on the plate so all of it, supports and raft too, fits; Undo puts them back
+Paint
+Paint all
+Paint supports
+Paint the same areas on the other side (left–right)
+Paint the whole selected model; only its downward faces get supports
+Paint with
+Painted
+Painted triangles
+Partly failed
+Password
+Past print · {} of {}
+Past the wall
+Paste
+Paste hole settings
+Paste settings
+Paste to all this model's holes
+Pattern
+Pause
+Pause the current print?
+Pause with the light off after each layer
+Paused
+Paused at layer {}.
+Paused.
+Pausing
+Pausing…
+Peg length
+Peg shape
+Peg size
+Peg socket {}
+Pegs on the second part
+Pen pressure
+Performance
+Perspective
+Perspective or flat
+Perspective: click for a flat view
+PgDn
+PgDn / PgUp · Home
+PgUp / PgDn (Shift: 50) · Home / End
+Photonic3D
+Phrozen PHZ
+Phrozen PRZ
+Phrozen keeps its time-lapse videos in the Phrozen GO app; this app cannot reach them over your network
+Pick one of your presets first: built-in presets stay as they are
+Pick up where you left off?
+Picture
+Picture file
+Picture of {}
+Pieces wholly inside the model, which can never be seen or printed (a hollow's cavity and anything in it stay)
+Pillar
+Pillars
+Pixel size
+Pixel size X
+Pixel size Y
+Pixel spacing
+Pixels
+Pixels repeated around each patch so smoothing does not show seams
+Place again the way automatic supports are placed (Option+R)
+Place and orient
+Place drain holes
+Place them
+Place, orient, hollow and support the models
+Placed {} supports ({} on islands) in {} s
+Placing supports
+Plate
+Plate grid spacing
+Plate {}
+Plate {} · {}
+Plate {}: {} model(s). Right-click for more.
+Plates
+Platform
+Play
+Play the layers in the order they print
+Plug gap
+Plus
+Pockets that seal against the film pull on the print each layer and can tear it off. A drain hole vents them.
+Point the tip at the base (Option+S)
+Points away from the hollow inside: drag it to a wall with the hollow behind it
+Position
+Power saving
+Precision
+Precision from the wall
+Preferences reset
+Preferences reset; the old ones are in {}
+Preferences, language and backups
+Preferences, your printer and resin profiles and support presets in one file
+Prepare everything
+Prepare everything from scratch with the recommended settings, then slice
+Prepare places and supports the models: press P to turn, support, arrange and slice everything at once. Preview shows the layers; send or save the print from there.
+Prepare, then Preview
+Preparing the print
+Preparing…
+Preset
+Preset actions
+Preset name
+Presets not saved: {}
+Press A to arrange every model on the plate.
+Press P
+Press X, Y or Z to mirror the selection across that axis
+Press keys…
+Press {} to arrange it
+Preview
+Preview: 10 layers up, down · last, first layer
+Previous
+Previous area
+Previous plate
+Price
+Price of one bottle
+Print a CWS file over USB…
+Print again…
+Print ended
+Print file
+Print file to take resin settings from
+Print files end in .{} or another print file ending, not {}
+Print finished
+Print from this layer up with other settings: another layer height, exposure, lift or resin
+Print history
+Print journal
+Print journal…
+Print over USB
+Print over USB…
+Print settings
+Print settings…
+Print simulator
+Print stopped
+Print summary
+Print time
+Print {}…
+Print-time estimate in the file header: count the light-off delay instead of the three rest times
+Printable area
+Printable plugs that close the drain holes after the print is drained
+Printed before
+Printed fine
+Printed on: its files are known to work
+Printer
+Printer and resin
+Printer and resin details
+Printer command
+Printer list
+Printer list…
+Printer memory
+Printer profile
+Printer profile not loaded: {}
+Printer screen
+Printer, resin and image quality settings
+Printer: {}
+Printers on this network
+Printing over USB
+Printing {} over USB
+Prints the plate on the USB printer set up in the 3D Printer tab
+Print…
+Problems and each main step
+Product page
+Product page of {}
+Profiles, presets and preferences, in Finder
+Project
+Project {}
+Projects added to a plate with models go
+Proven by a good print on {}{}
+Proven by a good print, so these settings stay as they are: Save as for another layer height or printer, or Unlock
+Proven by a good print: Unlock it first
+Prusa
+Prusa SL1
+Prusa SL1 / SL1S
+Prusa SL1S
+Pushover API token
+Pushover refused the message: {}
+Pushover user key
+Put 1 model back as it was opened (Cmd+Z takes it back)
+Put back the support preset's values. Only these support settings change: your models stay as they are
+Put the pegs on the part above the plane and the sockets in the one below
+Put {} models back as they were opened (Cmd+Z takes them back)
+Pyramid
+Quick
+Quit
+Raft
+Raft thickness
+Raft under supported models
+Raft under this model
+Raise on supports
+Raised
+Raised by
+Raised {} on {}
+Rating
+Read with a Mango UV sensor
+Reading
+Reading files
+Reading history
+Reading models… {}%
+Reading recordings
+Reading the library
+Reading the picture…
+Reading the print history…
+Reading the print's picture
+Reading the printer's picture
+Reading, row {} column {}
+Ready
+Ready-made bracing: Default, Strong (crossed braces from the plate up), Tall model and Small model. Pick one, then change any setting under it.
+Ready-made drain hole sizes: Light, Medium and Heavy set the hole's diameter, small to large.
+Ready-made support sizes. Light leaves the smallest marks on small, light parts; Heavy holds big, heavy parts; Medium is in between.
+Real print time
+Reason
+Rebuild now
+Rebuilding OffGrid Slicer
+Rebuilt: quit OffGrid Slicer and open it again to use the new version
+Recalculate
+Recording time-lapse
+Recordings
+Recordings will be saved to {}
+Rectangle
+Redo
+Redo {}
+Reduce motion
+Refresh
+Refresh the file list
+Refresh the print history
+Release {}
+Relief
+Reload
+Reload from file
+Reloaded {} from {}
+Reloaded {} from {}; check that its supports still fit
+Remember my choice
+Remember my choice (Settings changes it)
+Remind me to save
+Remove
+Remove braces
+Remove copied supports
+Remove empty and doubled faces
+Remove hidden inner pieces
+Remove hole {}
+Remove loose pieces under
+Remove supports
+Remove {} drain hole(s)
+Remove {} support(s)
+Removed {} support(s)
+Removed {} supports
+Rename
+Rename a plate
+Rename preset
+Rename tab
+Rename the selected model
+Rename this plate
+Renamed support preset "{}" to "{}"
+Renamed to {} ({})
+Rename…
+Reopen
+Reopen them without asking
+Reopened the plates from last time. Save the project to keep them.
+Reorder the list
+Repair
+Repair (Model tools) fixes these
+Repair all
+Repair closes gaps in the model's surface, so it is watertight and slices cleanly.
+Repair each model
+Repair models as they are imported
+Repair settings
+Repair takes out faces with no area and faces that lie twice on the same spot.
+Repair turns faces that point into the model the right way out, so its inside and outside are clear.
+Repaired: {}
+Repaired: {}.{}
+Repairing the mesh
+Repairing…
+Replace
+Replace every model's supports with automatic ones
+Replace every model's supports with automatic ones, keeping those placed by hand
+Replace model
+Replace this model's supports with automatic ones
+Replace this model's supports with automatic ones, keeping those placed by hand
+Replace with {} models
+Replaces the drain holes: at the lowest spots of each pocket, spaced apart, out through the floor, or through a side when the plate is below
+Report: {}
+Reset
+Reset all preferences?
+Reset all preferences…
+Reset all to the usual keys
+Reset model
+Reset performance settings
+Reset rotation
+Reset scale
+Reset support settings
+Reset to recommended settings
+Reset to recommended settings · {} to undo
+Reshape, branch, fill a line, make them a support type
+Resin
+Resin cost
+Resin name
+Resin profile
+Resin profile not loaded: {}
+Resin settings
+Resin settings…
+Resin type
+Resin: {}
+Resolution
+Resolution X
+Resolution Y
+Resolution x pixel size
+Rest after lift
+Rest after retract
+Rest before lift
+Restore
+Restore settings
+Restore settings…
+Restore unsaved work?
+Restored the automatic copy. Save the project to keep it.
+Restored your preferences, {} printer and {} resin profile(s) and {} support preset(s)
+Result
+Resume
+Resume the paused print?
+Resume {}
+Resumed.
+Resuming…
+Retract 2 distance
+Retract 2 speed
+Retract distance
+Retract speed
+Retry
+Retry {}
+Reverse sliding
+Reverse turning
+Reverse zoom
+Revert
+Right
+Right side up
+Rim grey level
+Ring
+Rings
+Room around each plug in its hole, per side: more for a looser fit
+Room around the peg in its socket, on each side
+Room kept free between the outline row and the supports filling the inside.
+Room needed below
+Rotate
+Rotate tool
+Rotation
+Round
+Round or square pegs. Square ones also stop the parts turning.
+Round pixels
+Row {} column {}: {}. Every area is measured: Save the printer to keep them.
+Row {} column {}: {}. Now the next area.
+Runs {} in the source folder
+Same
+Same as the preset
+Sans
+Save
+Save as makes the profile for the printer in use
+Save as new preset…
+Save as view {}
+Save as {}
+Save as…
+Save changes before closing the tab?
+Save changes before closing?
+Save copy
+Save lite project
+Save lite project…
+Save or revert the changes first
+Save preset
+Save project
+Save project as
+Save project as…
+Save project…
+Save selection as project…
+Save the changes first
+Save the mask as a PNG the size of the printer's screen (white = full light)
+Save the mask image
+Save the mask image…
+Save the print file where you choose
+Save the selection as a project
+Save the support shape and automatic settings under a name
+Save these settings into the preset
+Save this {} as a file to share
+Save to
+Save to the drive
+Save to {}
+Saved support preset "{}"
+Saved the Wi-Fi network to {}: eject it and plug it into the printer
+Saved the mask image {}
+Saved view {} (Option+{} brings it back)
+Saved view · save the view
+Saved views
+Saved {}
+Saved {} as a full project: no model is still as its file has it
+Saved {} as {}
+Saved {} model(s) to {}
+Saved {} to {}
+Saved {}, leaving {} model(s) in their own files: keep those files with it
+Saves it as {}
+Scale
+Scale it as large as the printer can make it, centred on the plate
+Scale the plate before slicing to make up for resin shrinkage (100 % = none)
+Scale tool
+Scene info
+Screen mask
+Screen pixels along X and Y
+Screen scale
+Screen {}
+Screen {}: {} × {}
+Search models
+Search printers
+Search settings
+Search the settings
+Second row
+Second row further in
+Second-stage lift
+Second-stage retract, the last part of the way down
+Secondary size
+Section
+Section bottom
+Section pixels
+Section view
+Section view down, up · off (Shift: 5 mm)
+Section view's bottom cut down, up
+See its time-lapse in Recordings
+See the print inside the printer, upside down as it really prints
+See-through models, so the supports show
+Select
+Select a model to change these.
+Select a model to move to another plate
+Select a model to reset
+Select a model, then draw the lasso round an area of it
+Select all
+Select all on the plate
+Select every support in this group
+Select exactly two supports to fill between
+Select supports first, then name them.
+Select the models to save first
+Select two or more models to group them
+Select two or more supports to branch
+Selected
+Selected model
+Selected supports
+Selected supports: first saved preset
+Selected supports: heavy
+Selected supports: light
+Selected supports: medium
+Selected supports: pillar
+Selected supports: recalculate
+Selected supports: second saved preset
+Selected supports: straight
+Selected supports: third saved preset
+Selected supports: vertical
+Send
+Send a test message
+Send over the network
+Send the print file to the printer over the network
+Send to Prusa printer
+Send to this printer
+Send to {} printer
+Send wirelessly to 3D printer
+Sending
+Sending G-code
+Sending a test message
+Sending failed: {}
+Sending to the printer
+Sending to the printer…
+Sending {}
+Sends the same message to the Pushover app; the keys come from pushover.net
+Sent a test message to Pushover
+Sent {} ({} MB) in {} s{}
+Sent {}. Start it from the printer's Print menu.
+Sent {}. Start it on the printer.
+Separate settings for each person using this Mac
+Set automatically: lift + lift 2 - retract 2, so the platform comes back to where it was
+Set in from the edge
+Set the printer's address in the 3D Printer tab.
+Set up OffGrid Slicer
+Set up from the maker's published facts; not printed on yet
+Set up the Wi-Fi of {}…
+Set up · step {} of {}
+Settings
+Settings backed up to {}
+Settings before any change by height
+Settings from {} mm up: change them under Changes by height
+Settings from {} mm: {} µm, {} s
+Settings › Back up settings… keeps your profiles and presets in one file.
+Settings › Users… gives each person on this Mac their own settings.
+Shadows
+Shaft diameter
+Shape
+Shells
+Shift
+Shift erases.
+Shift+
+Shift+Left / Right · Option+Up / Down
+Show
+Show a test image on it
+Show all
+Show and select
+Show cut plane
+Show each frame as soon as it is drawn instead of waiting for the screen; smoother on some computers, but uses more power
+Show fewer
+Show in Explorer
+Show in Finder
+Show its last print
+Show log files
+Show me around
+Show me around · {} of {}
+Show measuring spots on the printer's screen
+Show only selected
+Show only this
+Show or hide
+Show overhangs
+Show settings folder
+Show supports (Shift+V)
+Show the cut as the pixels the printer lights at this height
+Show the file
+Show the mask on the printer's screen
+Show the original
+Show tips
+Show what lies outside the cuts instead of between them
+Show {}
+Show {} in Finder
+Shows a desktop notification when the connected printer's print ends
+Shows a frame and the screen's name on the printer's screen, to check the choice. The printer's light stays off.
+Shows how much light each part of the screen keeps, to check the readings
+Shrink X
+Shrink Y
+Shrink Z
+Sidebar
+Sidebar edge
+Simplify (low detail)
+Simplifying
+Simplifying left nothing of this model
+Simplifying…
+Single
+Size
+Size changed and hollowing again failed, so the model is solid now: {}
+Size changed, so hollowed again: {}
+Size compensation
+Size of one screen pixel along X and Y
+Size supports by load
+Size {}
+Skeleton view
+Skeleton view · {} to turn off
+Skip islands smaller than
+Skip islands that have a support
+Skip models with print problems
+Skip setup
+Skip the tour
+Slice
+Slice again
+Slice first: the layers come from the Export tab
+Slice the plate first (open the Preview step)
+Slice with your settings as they are and see it layer by layer (Tab)
+Sliced
+Sliced with
+Sliced {} layers in {} s
+Slicing
+Slicing cuts this object out of every model it overlaps, like a drain hole of any shape
+Slicing for: {}
+Slicing the cut
+Slicing was cancelled
+Slicing…
+Slide the view
+Slow section
+Slow tilt
+Slow tilt above
+Small
+Small load
+Small model
+Smallest island
+Smallest pocket
+Smooth area
+Smooths the stair steps of sloped edges by lighting the edge pixels in grey, so they cure part of the way. A higher level gives smoother steps.
+Snap automatic supports to the grid
+Softens each layer's edges over this many pixels, smoothing small steps. Too much rounds off fine detail; 0 is off.
+Solid
+Solid areas
+Solid kept inside every outline
+Solid kept under top surfaces and over bottom ones
+Solid shape
+Solid size
+Something else
+Sort A–Z
+Space
+Spacing
+Spacing of drawn supports
+SparkMaker (WOW)
+SparkMaker FHD
+Specks and fragments apart from the model (the largest piece always stays)
+Speed
+Speed {}×
+Sphere
+Split into parts
+Split {} into {} parts
+Square
+Square holes
+Stage
+Stage {}
+Stand short ones on taller neighbours among them (Option+Shift+P)
+Standing on a model
+Stands on the selected support's shaft, or the nearest one (Option+click)
+Start
+Start camera
+Start empty
+Start from the built-in G-code
+Start height
+Start over with the recommended settings: every model oriented and supported again, the plate arranged and sliced. Your support, raft and hollowing changes go back to the recommended ones; one undo brings them back
+Start printing
+Start printing "{}"?
+Start printing it…
+Start printing over USB? The printer will move and its light will turn on. Keep this app open until the print has finished.
+Started
+Started: {}
+Starting
+Starting the camera…
+State
+Status
+Steadying spacing
+Steadying tips go on undersides no steeper than this.
+Steadying tips go only on steep undersides at least this large.
+Steadying tips on steep undersides
+Steadying undersides up to
+Step height
+Still busy with another task: try again when it has finished
+Stir the resin
+Stop
+Stop after this file
+Stop at edges sharper than
+Stop camera
+Stop changing
+Stop changing this setting here
+Stop cleaning
+Stop print
+Stop printing
+Stop reading the sensor
+Stop sending
+Stop the print over USB? It cannot be resumed.
+Stop this print? It can't be resumed.
+Stop where the surface turns
+Stopped
+Stopped before arranging the plate
+Stopped sending {}
+Stopped.
+Stopping
+Stopping after this file…
+Stopping…
+Stops {} mm short of the hollow inside: make it deeper
+Stop…
+Storage
+Straight
+Strong
+Strut spacing
+Struts {} mm thick
+Stuck to the film
+Style
+Style and tag of each part
+Suction cups
+Support check cancelled
+Support check: every place in reach of a tip; the peel pulls at most {}× what the tips hold
+Support inside hollow models
+Support islands
+Support overhangs
+Support overhangs flatter than
+Support painted area
+Support preset
+Support preset "{}" is not on this Mac; its settings are in use
+Support presets
+Support presets: {}
+Support settings back to "{}"
+Support settings not read: {}
+Support shape and automatic settings, saved under a name
+Support size
+Support type
+Support {} island(s)
+Support, hollow and resin settings stay in millimetres
+Supported islands
+Supports
+Supports also fill the painted area inside its outline.
+Supports broke or let go
+Supports by hand
+Supports from the plate taller than this get cross braces to their neighbours
+Supports further apart than this are not braced together.
+Supports go on surfaces facing down or sideways; this one faces up
+Supports or a raft reach past the plate's edge
+Supports stand on the raft
+Supports whose body runs inside a model; they are selected
+Surfaces that face down and are flatter than this angle get supports. Raise it to support steeper surfaces too; lower it for fewer supports.
+Switch back to {}
+Switch between Prepare and Preview (in a field, the next field)
+Tab
+Tab name
+Tag
+Tag name
+Tag selected
+Tag the new supports of this part (leave empty for none)
+Tag the selected supports
+Tagged {} support(s) "{}"
+Tags
+Take off "{}"
+Take settings from a print file…
+Take the tag off; the supports stay
+Taken from {}
+Tall model
+Test message from OffGrid Slicer
+Text
+Text after the name
+Text before the name
+Texture
+That tab · the last tab
+The Mango Drive joins the printer to this Wi-Fi network once it is plugged into the printer.
+The Mango UV sensor stopped answering: {}
+The USB connection to the printer ended: {}
+The USB printer's light is on: turn it off, or disconnect the printer, before closing.
+The assistant is choosing a file to open
+The assistant is choosing a folder
+The assistant is choosing where to save
+The brightest area gets {} % of its light
+The camera is off
+The camera shows beside the print, on the left.
+The connected printer is the {}, but these print settings are for the {}. A print file made for one does not print right on the other.
+The cut plane does not cross the model
+The export folder {} is not there
+The file
+The file holds no support presets
+The form of the raft. Outline with wall follows the model's footprint with a low wall round it; the others are plain shapes, pads or bars.
+The grid found no downward-facing surface to hold
+The height is the supports lift in Orientation
+The home folder is unknown
+The home folder is unknown, so profiles cannot be saved
+The home folder is unknown; presets not saved
+The inside stays liquid resin: add drain holes to empty it.
+The inside that Print settings leave unlit is closed, so resin stays trapped in it: {}. Add drain holes, or set Inside to Solid or Dimmed
+The kind of file the printer prints from
+The largest size an island's part reaches gets the extra tips; with sizing by load, that size's style too.
+The last part of the way down in a two-stage retract, which goes at its own speed, usually slower, so the plate settles gently on the resin.
+The lattice at half the spacing, twice the beams but each thinner, for the same resin. Braces large walls more evenly.
+The light cures only where the printer's screen is clear: it shows nothing unless a picture is on it
+The log folder, in Finder
+The maker recommends {} for this printer.
+The model changed during the repair; try again
+The model cracked or split
+The model is gone
+The model is too thin to hollow at this wall thickness
+The model's size along each axis. Type the size you want and the model is scaled to it.
+The models alone: no supports, rafts or hollowing
+The picture made into a relief, as a PNG file.
+The plate changed while its supports were checked: check again
+The plate closes every way out of the hollow: raise the model on supports, then add drain holes
+The plate has changes that are not saved in a project.
+The plates as they were when OffGrid Slicer last closed, {}.
+The print
+The print file has no image for layer {}
+The print is already ending.
+The print is not paused.
+The print is paused.
+The print layer by layer: slices when it opens, then export or send it
+The print stopped unexpectedly
+The print was stopped: {}
+The printer accepted the command.
+The printer and resin you print with, and whether the printer is connected. Click it to change them or send a print.
+The printer cannot pause at this stage.
+The printer did not pause: {}
+The printer did not resume: {}
+The printer did not stop: {}
+The printer flips the image front to back
+The printer flips the image left to right
+The printer is busy
+The printer is checking the file…
+The printer is making its time-lapse…
+The printer is pausing (it finishes the layer first)…
+The printer is resuming…
+The printer is still pausing.
+The printer is stopping…
+The printer keeps only about 20 videos and replaces the oldest: download the ones you want to keep
+The printer refused: {}
+The printer reported error {}
+The printer took Pause but has not paused yet.
+The printer took Resume but is still paused.
+The printer took Stop but has not stopped yet.
+The printer's camera
+The printer's own G-code. A part left empty is written as built in. [[name]] or $name is replaced by the value of that name, and arithmetic in (…) or {{…}} is worked out, such as (2 * [[liftDistance]]). Code between *** lines is only worked out when it returns a calculation.
+The printer's screen has no size
+The proven settings of {} were changed for this print
+The raft takes the place of each support's own base pad, so the supports stand straight on the raft. Off, every support keeps its pad on top of the raft.
+The rebuild stopped:
+The rebuild stopped: see Help › About OffGrid Slicer
+The recovery copy cannot be opened: {}
+The resin and the settings it prints with
+The resin maker's profile
+The resin profile {} is set up for the {}, not the {}: its exposure may be wrong for this printer
+The resin's product name, e.g. ABS-Like V3
+The resin's settings are in Print settings (Cmd+R).
+The same as the lift distance
+The same ball for a support that stands on the model, where its foot touches the model. 0 leaves it out.
+The second part of a two-stage lift: the build plate rises this much further, after the first, slow part has peeled the layer off the film.
+The selected supports may pass through the model; the check skips them from now on
+The shape kept solid where you click with Keep solid: a ball, a cube or a cylinder.
+The size of the grid the hollowing works on. Smaller follows the shape more closely but takes longer.
+The source folder has {} change(s) newer than this version
+The support type each part of a painted area gets: the outline, where the area starts, and the inside.
+The support type for each load: what a support holds, small, medium or large, picks Light, Medium or Heavy.
+The support type under islands, the parts that start in mid-air: the same as the rest, or Light, Medium or Heavy.
+The support would run into the model or leave the plate here
+The supports routed again are selected
+The tools on the left: drag its edge to resize it
+The typeface of the text: a plain one, a fixed-width one, or a font file of your own.
+The update to {} didn't finish, so this version stayed: {}.
+The vat tilts to peel each layer instead of the platform moving up and down
+The wall is too thick here: the hole would have to be {} mm deep, more than {} mm
+The whole print (every part):
+The {} lifts instead of tilting its vat, but the resin profile {} gives its bottom layers no lift: they would stay stuck to the vat film. Set a lift distance in the resin profile
+The {} lifts instead of tilting its vat, but the resin profile {} gives its normal layers no lift: they would stay stuck to the vat film. Set a lift distance in the resin profile
+The {} lifts instead of tilting its vat, but the resin profile {} gives none of its layers a lift: they would stay stuck to the vat film. Set a lift distance in the resin profile
+The {} tabs that were open when OffGrid Slicer last closed, {}.
+Then click a model: it is cut into the surface there
+Then click a model: it stands out of the surface there
+Then click a point of this model, and where it should touch another model
+Then click the face that should rest on the plate
+Then press X, Y or Z to mirror the selection
+There are models on the plates already. Where should the models of {} go?
+There is no plate {}
+These plates have never been saved as a project. Save them to keep them.
+These settings are not saved as a preset.
+These settings differ from the preset's
+Thicker where
+Thickest brace
+Thickness
+Thickness of the inside walls
+Thinnest
+This Mac has no folder for log files
+This Mac has no settings folder for OffGrid Slicer
+This copy can't update itself: {}.
+This drain hole is cut square instead of round.
+This hole has no settings to copy
+This is the newest version in the source folder.
+This is the newest version.
+This model has no drain holes to cut in
+This model has no drain holes to make plugs for
+This model is already one piece
+This model was not loaded from a file
+This print
+This printer peels by tilting the vat. On: also move the platform
+This surface faces up: a support here holds nothing up
+Through the model
+Tilt
+Tilt release
+Tilt release only: the platform does not move between layers.
+Tilt {}
+Tilted {} to fit the printer: add supports before printing (Prepare everything does both)
+Tilts the cutting plane about the other two axes, for a slanted cut.
+Time gone
+Time left
+Time-lapse is off on this printer; turn it on in the printer's settings to record prints
+Time-lapse video
+Times
+Tip
+Tip chamfer
+Tip length
+Tips this short show at most {} mm wide; make them longer
+Title bar
+To update by hand, paste this into Terminal: {}
+Too fine for a model this big: raise Precision under More hollowing settings
+Took
+Took the mask from {}: check it, then Save the printer
+Took the printer and resin settings of {}: check them, then Save or Save as
+Took the resin settings from the file: check them, then Save or Save as
+Top
+Top and bottom skin
+Top steps
+Top, bottom, front, back, left, right · zoom
+Total: {}
+Transition layers
+Triangles
+Triangles now
+Trims a support's base where it would touch a model standing on the build plate, keeping it 1 mm away so the two do not fuse.
+Turn
+Turn 90°
+Turn a quarter about the {} axis
+Turn around
+Turn around: look from the opposite side
+Turn inside-out faces
+Turn models to fit more
+Turn picture
+Turn the camera around · over
+Turn the view over, the way the part hangs from the build plate in the printer
+Turn {}
+Turns the camera picture a quarter turn clockwise
+Two-stage motion
+Type a layer number (Cmd+L), or use the up and down arrow keys
+Type a name
+Type a name for the profile first
+Type to show only the settings that match (Cmd+F)
+USB drive
+USB port
+UV LED
+UV power (PWM) in percent of full power
+Undo
+Undo every change to these values
+Undo {}
+Uniform
+Uniformation GKone (JXS)
+Unlimited frame rate
+Unlock
+Unlock? Its settings can then change, and it is no longer proven
+Unlocked {}
+Unlock…
+Unpainted
+Untested
+Up / Down (Shift: 5)
+Up to
+Up to the base diameter ({} mm)
+Up to the shaft diameter ({} mm)
+Up to {} mm
+Up {} mm
+Update and reopen
+Update preset
+Update the model
+Update to the latest version
+Updated support preset "{}"
+Updated to OffGrid Slicer {}
+Updated {}
+Updated {}; check that its supports still fit
+Updating to 
+Upright columns only. Resin drains past them easily, but they brace the walls only up and down.
+Upside down
+Use HD
+Use a USB stick only
+Use a resin's settings…
+Use at most {} characters
+Use iCloud Drive
+Use letters, digits, spaces, - or _
+Use the built-in G-code
+Use the maker's settings
+Use the mask
+Use the printer profile for the connected printer, with the resin last used with it
+Use the settings a print file was made with, such as one from the printer maker's own slicer. Reads GOO, CTB, Photon Workshop, SL1, UVJ, JXS, Creality Halot, Makerbase, OSLA, Longer and Anet print files; Save or Save as keeps them
+Use the simplified mesh for this model (Cmd+Z undoes it)
+Use this printer
+Use this printer and resin
+Use this size
+Use {}
+Used the next time the app opens
+User name
+User name and password
+Users
+Users…
+Uses the Supports panel's automatic settings: islands, branches, bracing and the raft
+Uses the hollowing settings of the Prepare panel
+Using support preset "{}" for new supports
+Using the {}
+Using the {}, with {}
+Vat tilt
+Vendor-neutral (UVJ)
+Version {} · build {}
+Vertical
+Vertices
+Videos still being made on the printer: {}
+View
+View cube
+View {}
+View › Shadows and Ambient occlusion make shapes easier to read.
+Vignette
+Vlare (OSF)
+Volume
+Volume the price is for
+Voxelab FDG
+Voxeldance Additive (zip)
+Voxeldance Tango (VDT)
+Wait after retracting, before the next exposure
+Wait after the exposure, before lifting
+Wait at the top of the lift
+Wait for the current task to finish
+Waiting
+Waiting for the printer to answer.
+Waiting for the printer to list it (Refresh below)
+Waits
+Wall
+Wall height
+Wall thickness
+Wall width
+Wanhao / NOVA CWS
+Wanhao D8 (WH)
+Wanhao GR1 v2
+Wanhao GR1 v2.1 (four exposures a layer)
+Web between feet
+Weighed within
+Weighing at least
+Welcome and setup
+Welcome to OffGrid Slicer
+What a click on the model adds: a support down to the plate, a mini one onto the surface just below, or a branch off a support's shaft.
+What a tablet pen's pressure changes as you draw: nothing, the spacing (harder is further apart), or the size (harder is heavier).
+What automatic orientation looks for: fewest supports, the fastest print, the fewest support marks on the surface, or a balance of all three.
+What the app did, to find and fix problems, in Finder
+What the app writes down as it works, kept {} days, to find and fix problems later
+What the batch makes from each model: a print file sliced for your printer, a project to open and check later, or the model with its supports as an STL file.
+What the light does inside the model, away from every surface. The outside and a skin under the top and over the bottom always print solid.
+What to add: a simple shape, raised text, or a picture made into a relief.
+What went wrong?
+When a print over USB is stopped
+When the app opens, look for printers on your network. The first time, macOS asks whether to allow it.
+When the app starts, offer to reopen what was on the plates when it last closed
+Where along the axis the model is cut.
+Where it starts
+Where the model stands on the build plate, measured from the plate's middle: X across, Y front to back.
+Where the models of a project you open go while there are models on the plates
+Which parts of the picture stand out: darker parts, for a lithophane that shows the picture against a lamp, or lighter parts, for a relief.
+Which printer you print on: its screen, size and how it takes print files. Choose yours from the list or add it.
+Which way the cut goes: across the X, Y or Z axis. Z cuts the model into a top and a bottom.
+Who makes the resin, e.g. Elegoo
+Whole face
+Wi-Fi for {}
+Wi-Fi network name
+Wi-Fi password
+Wi-Fi: not connected
+Wi-Fi: {} ({})
+Wider apart higher up
+Width
+Wireframe
+With Smooth area, painting spreads until it meets an edge sharper than this.
+With Whole face, neighbouring triangles turned less than this from the one clicked are painted too.
+With grey compensation on: light level of the trimmed rim
+With pen pressure on size: pressing harder than this draws Heavy supports.
+With pen pressure on size: pressing more lightly than this draws Light supports.
+With two selected: supports along the model between their tips, at the painted-area spacing
+Work on plate {}
+Works offline. It goes online only to your printer, and once a day to see whether a newer version is out (Settings › Check for updates automatically).
+Works offline. It talks only to your printer on your own network.
+Write
+Write a report
+Write nothing
+Write the files to
+Write the print file into {} without asking; a file already there is kept
+Write the print file to {}
+Write this preset to a file to share it
+Written into the printer file
+Written to the drive only, in wifi.txt; this app does not keep it.
+XY compensation
+Yes
+You already have a preset with this name
+You already have these support presets
+You can also drop files on the window.
+You can change your answer later in System Settings › Network › Firewall.
+You have no presets of your own to export
+Your presets show here once saved
+Your printer
+Your printer and resin
+Your printers
+Your profiles
+Your saved preset (Cmd+{})
+Your saved profile
+Z lift and retract
+a plate's size from the middle
+a preset without a name
+about {}
+about {} left
+after
+and {} more
+and {} more selected: the buttons below act on all of them
+anti-aliasing x{}{}
+anti-aliasing, AA, smoothing, blur
+base, brim, pad, foundation
+before
+broken or doubled face(s)
+burn-in, first layers, base layers
+changed, was {}
+checking a file
+checking file
+choose a PNG picture first
+complete
+completed
+connecting…
+could not copy the installer: {}
+could not cut a drain hole into {}: {}
+could not run curl: {}
+could not run git: {}
+could not run the build: {}
+could not start the installer: {}
+cross bars, braces, grid
+cure, curing, light time
+curl -fsSL https://offgridevices.com/slicer/install.sh | sh
+date unknown
+doubled triangle removed
+doubled triangles removed
+drilled {} drain hole(s)
+edge(s) between flipped faces
+edge(s) shared by more than two faces
+empty triangle removed
+empty triangles removed
+exposing
+exposure test
+failed
+gap, distance
+git answered {}
+hidden inner piece removed
+hidden inner pieces removed
+hole closed
+hole(s) in the surface
+holes closed
+homing
+idle
+imported
+inches
+inside-out triangle turned
+inside-out triangles turned
+it is in use; close what is using it and try again
+it is named .{} but holds {}, and was read as {}
+it is not a 3D model file this app can read
+it isn't running from its app in a folder
+it uses a {} feature this app cannot read ({})
+it was renamed ({}): name it OffGrid Slicer.app again
+its installer is missing: download it again from offgridevices.com/slicer
+less than a minute ago
+letter {} could not be read ({})
+lifting
+loose point joined
+loose points joined
+lowering
+main
+millimetres
+move, place
+name
+no answer from GitHub ({})
+no anti-aliasing
+no printer
+none
+none chosen
+not a PNG picture ({})
+not a font file ({})
+not a support presets file
+not written: the print checks found problems
+nothing to export
+nothing was imported
+of {} · {} mm
+offline
+open stopped with {}
+orienting and supporting
+other
+paused
+pausing
+peel, retract
+printing
+printing {}%
+receiving a file
+removed {} copied support(s)
+removed {} with no clear way down
+resin profile
+resolution, thickness
+routed {} support(s) clear of the model
+see update-last.log in the log folder
+self-test
+shared stream
+shell, empty, infill
+side panel
+size, resize
+slicing gave no result
+small loose piece removed
+small loose pieces removed
+stopped
+stopping
+the app has no folder
+the built-in font {} is missing
+the connection to GitHub couldn't be made secure
+the file could not be read
+the file gives a wrong triangle count; its {} triangles were read
+the file holds no 3D shape
+the file is cut off or damaged
+the file is incomplete: {} of {} triangles were read
+the home folder is unknown
+the newest version's list could not be read
+the picture is too small
+the plate closes every way out of {} pocket(s): raise the model on supports
+the printer could not delete {}
+the printer's build height
+the project file is damaged or incomplete
+the project has no file name
+the source folder could not be read: {}
+the source folder {} is not there
+the text has no letters to raise
+the {} file is damaged
+there is no built-in {} {}
+there is no newer version to install
+this Mac's
+this build does not know which source it came from
+this computer isn't online, or GitHub can't be reached
+tilt, angle, rotate
+tip size, touch point
+trunk, pillar
+turn, angle
+unknown unit "{}", read as millimeters
+updates from inside the app are not on this computer yet
+vent, hole
+waiting…
+{} (not found)
+{} (not usable)
+{} (proven)
+{} GB free
+{} GB free of {} GB
+{} already downloaded; saves it as {}
+{} already exists. Replace it?
+{} always does this: {}. Choose other keys.
+{} and {} may touch
+{} at {}. Prints can go to it over Wi-Fi.
+{} baud
+{} broken triangle(s) were left out
+{} can be unplugged now
+{} changed since the project was saved: {} is as the file has it now
+{} closed pocket(s) inside a model trap resin: no drain hole reaches them
+{} comes from a newer version of OffGrid Slicer
+{} copy
+{} could not be opened. Its autosave from {} can be.
+{} could not be opened: {}
+{} days ago
+{} drain hole(s) do not open the hollow inside, so they drain nothing: {}. The model's Each drain hole list says why
+{} drain hole(s) open onto the plate, which closes them: {}. Raise the model on supports, or move them to a side
+{} file(s) written, {} failed
+{} files hold the bottom exposure as {} s, not {} s
+{} files hold the exposure as {} s, not {} s
+{} found
+{} h ago
+{} h {} m
+{} has an autosave from {}, newer than the project as saved.
+{} has changes that are not saved in a project.
+{} has finished printing
+{} has no key now
+{} has no surface
+{} is already a user
+{} is in use
+{} is missing from the file
+{} is missing: the project keeps {} there
+{} is no longer in {}
+{} is no longer printing
+{} is not a CWS print file: {}
+{} is not a print file this app reads: {}
+{} is not a settings backup
+{} is not a settings backup: {}
+{} is not supported yet: {}
+{} is on the printer.
+{} is outside the printable area
+{} is proven
+{} is proven by a good print: unlock it before replacing it
+{} is the name of a built-in profile: choose another name
+{} island(s) have no room for a support; add one by hand nearby
+{} island(s) marked
+{} island(s) marked ({} more already have a support)
+{} layer(s) had gaps in the model surface; they were closed automatically
+{} layers
+{} left unsupported
+{} m
+{} min ago
+{} model(s) are too big for this printer
+{} model(s) do not fit on the {}'s plate.
+{} model(s), {} supports ({} on the model)
+{} more
+{} note(s)
+{} of 5 stars
+{} of {}
+{} of {} MB · {} MB/s · {} left
+{} of {} model(s)
+{} of {} video
+{} of {} video · {} of {}
+{} of {} videos
+{} of {} videos · {} of {}
+{} other tab(s) have unsaved changes too: Don't save leaves them all.
+{} printed of {}
+{} recording downloaded to {}
+{} recording downloaded, {} failed: Retry carries on where each stopped
+{} recordings downloaded to {}
+{} recordings downloaded, {} failed: Retry carries on where each stopped
+{} s
+{} s left
+{} s × {} layers
+{} settings
+{} shows no layers
+{} spot(s) start in mid-air with nothing under them (the lowest at {} mm): add supports there
+{} suction cup(s): pockets that seal against the film; add a drain hole
+{} suction cup(s): see Suction cups in the Prepare panel
+{} support object(s) in the file were left out
+{} support(s) are copies standing exactly on another: each prints twice
+{} support(s) may pass through the model
+{} support(s) no longer fit and were removed
+{} support(s) now branch off a neighbour
+{} support(s) pass through a model: they are selected
+{} support(s) pass through a model: they would print inside it
+{} support(s) stopped at their limit
+{} support(s) stopped at their own base diameter
+{} support(s) stopped at their own shaft diameter
+{} tabs are open, the most there can be
+{} tabs are open, the most there can be: close one first
+{} tool
+{} triangles ({}, {} % of now)
+{} triangles. Click to add it to the plate.
+{} was open when OffGrid Slicer last closed.
+{} was stopped
+{} · Esc for Select
+{} · {} · {} layers · {} · {} ml
+{}% · layer {}/{}
+{}, with 1 change
+{}, with {} changes
+{}. The struts are too thin to keep: raise the density or the spacing
+{}: no supports, as nothing is painted on it (Only where painted): paint where they go with Paint supports
+{}: not written: {}
+{}: nothing holds up {} part(s) of it (the lowest at {} mm), so they will come off the supports
+{}: raft not built ({})
+{}: the peel pulls up to {}× what the tips under a part hold, at {} mm
+{}: too thin to keep, so most go missing. Raise the density or the spacing
+{}: {} island(s) are longer than the tips under them hold
+{}: {} place(s) needing support have no tip in reach (the lowest at {} mm)
+{}: {} support(s) left out: they would stand on the model (Only supports that stand on the plate)
+{}: {} support(s) outside the painted area left out (Only where painted)
+{}: {}; using defaults
+{}; the report could not be written: {}
+{}h {}m {}s
+{}m {}s

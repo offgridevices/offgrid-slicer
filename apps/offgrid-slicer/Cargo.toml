@@ -1,0 +1,55 @@
+[package]
+name = "offgrid-slicer"
+description = "OffGrid Slicer desktop app: prepare, slice, preview and send resin prints."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "offgrid-slicer"
+path = "src/main.rs"
+
+[dependencies]
+rs-core.workspace = true
+rs-mesh.workspace = true
+rs-formats.workspace = true
+rs-engine.workspace = true
+rs-raster.workspace = true
+rs-scene.workspace = true
+rs-printer.workspace = true
+rs-hollow.workspace = true
+rs-orient.workspace = true
+rs-supports.workspace = true
+rs-camera.workspace = true
+rs-spacemouse.workspace = true
+rs-open-files.workspace = true
+eframe.workspace = true
+image.workspace = true
+log.workspace = true
+rfd.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+skrifa.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+# Pseudo-terminals stand in for USB printers in tests.
+rustix = { workspace = true, features = ["std", "fs", "termios", "pty", "time"] }
+
+# Windows: removable drives and keeping the computer awake while a USB
+# print runs.
+[target.'cfg(windows)'.dependencies]
+rs-windows.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The displays, to show layers on a USB printer's screen.
+core-graphics.workspace = true
+# A graphics tablet's pen pressure (already part of the windowing library).
+objc2.workspace = true
+objc2-app-kit.workspace = true
+# Keeps App Nap from slowing work while the window is hidden.
+objc2-foundation.workspace = true
+
+[lints]
+workspace = true

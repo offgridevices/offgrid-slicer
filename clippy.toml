@@ -1,0 +1,30 @@
+# Controls are drawn by the design system (`ui_kit`, which allows these).
+# Its number field changes a value only on a sideways drag; egui's own field
+# also counts up-and-down drags.
+disallowed-types = [
+    { path = "egui::DragValue", reason = "use crate::ui_kit::NumberField: only a sideways drag may change a number" },
+    { path = "egui::TextEdit", reason = "use crate::ui_kit::TextField or SearchField" },
+    { path = "egui::Frame", reason = "use crate::ui_kit::Surface: a surface takes its fill, outline and corners from its role" },
+    { path = "egui::Tooltip", reason = "use crate::ui_kit::Tooltip or HoverCard: tips take their look from the kit" },
+    { path = "egui::RichText", reason = "use crate::ui_kit::Text: words take their type and ink from their role" },
+    { path = "egui::Button", reason = "use crate::ui_kit::Button: every button is drawn by the design system" },
+    { path = "egui::Checkbox", reason = "use crate::ui_kit::Checkbox" },
+    { path = "egui::RadioButton", reason = "use crate::ui_kit::Radio" },
+    { path = "egui::ComboBox", reason = "use crate::ui_kit::Select" },
+]
+disallowed-methods = [
+    { path = "egui::Response::show_tooltip_text", reason = "use crate::ui_kit::Tooltip::now" },
+    { path = "egui::Response::show_tooltip_ui", reason = "use crate::ui_kit::Tooltip" },
+    { path = "egui::Response::on_hover_ui", reason = "use crate::ui_kit::Tooltip or HoverCard" },
+    { path = "egui::Ui::button", reason = "use crate::ui_kit::Button" },
+    { path = "egui::Ui::small_button", reason = "use crate::ui_kit::Button" },
+    { path = "egui::Ui::selectable_label", reason = "use crate::ui_kit::Button with Look::Item" },
+    { path = "egui::Ui::selectable_value", reason = "use crate::ui_kit::Button with Look::Item" },
+    { path = "egui::Ui::toggle_value", reason = "use crate::ui_kit::Button with Look::Item" },
+    { path = "egui::Ui::checkbox", reason = "use crate::ui_kit::Checkbox" },
+    { path = "egui::Ui::radio", reason = "use crate::ui_kit::Radio" },
+    { path = "egui::Ui::radio_value", reason = "use crate::ui_kit::Radio" },
+    { path = "egui::Ui::menu_button", reason = "use crate::ui_kit::MoreMenu" },
+    { path = "egui::Ui::text_edit_singleline", reason = "use crate::ui_kit::TextField" },
+    { path = "egui::Ui::text_edit_multiline", reason = "use crate::ui_kit::TextField::lines" },
+]

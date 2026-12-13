@@ -1,0 +1,2 @@
+# Command Prompt reads batch files reliably only with Windows line endings.
+*.cmd text eol=crlf
