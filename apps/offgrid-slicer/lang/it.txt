@@ -2742,20 +2742,14 @@ Waiting for the printer to answer.	In attesa della risposta della stampante.
 {} h {} m	{} h {} min
 {} m	{} min
 {} of {}	{} di {}
-Change how the resin holds on supports	Cambia come la resina tiene sui supporti
 Colour supports by need	Colora i supporti per necessità
 Every automatic tip is rated by how much the model needs it. Raise this to leave out the tips needed less: fewer supports and marks. Islands, spots with no other tip close enough and tips the part needs to hold on always stay, and the support check must still pass. 0 % keeps every tip	Ogni punta automatica è valutata per quanto il modello ne ha bisogno. Alzalo per togliere le punte meno necessarie: meno supporti e segni. Le isole, i punti senza un'altra punta abbastanza vicina e le punte che servono a tenere il pezzo restano sempre, e il controllo dei supporti deve ancora passare. 0 % tiene tutte le punte
-Flexible	Flessibile
-How well this resin holds on its supports. Tough resins bend rather than snap, so each tip counts as holding more and fewer can do; flexible ones hold less. Kept with the resin profile	Quanto bene questa resina tiene sui suoi supporti. Le resine tenaci si piegano invece di spezzarsi, quindi ogni punta tiene di più e ne bastano meno; quelle flessibili tengono meno. Salvato nel profilo della resina
 Keep tips needed above	Tieni le punte necessarie sopra
 Kept {} more so the rest still hold: without them {}	Tenute altre {} perché il resto tenga: senza di loro {}
 Kept {} needed less: each is the closest tip to a spot that needs one	Tenute {} meno necessarie: ognuna è la punta più vicina a un punto che ne ha bisogno
 Left out {} tips needed less than {} %	Tolte {} punte necessarie meno del {} %
 Needed little	Poco necessaria
 Needed most	Molto necessaria
-Resin holds on supports	Tenuta della resina sui supporti
-Standard	Standard
-Tough	Tenace
 a part would have nothing holding it	un pezzo non avrebbe nulla che lo tenga
 a part would pull harder than its tips hold	un pezzo tirerebbe più di quanto tengono le sue punte
 a spot that needs a tip would have none close enough	un punto che ha bisogno di una punta non ne avrebbe nessuna abbastanza vicina

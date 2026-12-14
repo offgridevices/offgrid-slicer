@@ -1,5 +1,4 @@
-//! "Keep tips needed above" and "Resin holds on supports": set by mouse
-//! and keyboard and by agents, undone and redone, and what the panel and
+//! "Keep tips needed above": set by mouse and keyboard and by agents, undone and redone, and what the panel and
 //! the agent API tell about the tips left out and kept.
 
 use eframe::egui::{Key, Modifiers};
@@ -115,39 +114,31 @@ fn keep_tips_needed_above_leaves_tips_out_and_undoes() {
     assert_eq!(h.app.scene.supports.len(), fewer);
 }
 
-/// Agents set both controls by name; the resin class is one click, is
-/// undone with Cmd+Z, and a resin that holds better keeps no more tips.
+/// Agents set the threshold by name and undo it; every resin's tips
+/// count as a standard resin's, with no choice of it for people or agents.
 #[test]
-fn agents_set_the_threshold_and_the_resin_class() {
+fn agents_set_the_threshold_and_no_resin_class_is_offered() {
     let mut h = Harness::new();
     roof(&mut h);
-    place(&mut h);
+    let all = place(&mut h);
     h.agent_ok(
         "set_value",
         json!({"name": "Keep tips needed above", "value": 50}),
     );
     h.settle();
     assert_eq!(h.app.supports.auto.keep_needed_above_pct, 50.0);
-    let standard = h.app.scene.supports.len();
-    assert_eq!(density(&mut h)["resin_holds_on_supports"], "Standard");
-
-    h.agent_ok("click", json!({"name": "Resin holds on supports Tough"}));
-    h.settle();
-    assert_eq!(h.app.resin.support_hold, rs_core::SupportHold::Tough);
-    assert_eq!(density(&mut h)["resin_holds_on_supports"], "Tough");
-    let tough = h.app.scene.supports.len();
-    assert!(tough <= standard, "{tough} > {standard}");
-
+    assert!(h.app.scene.supports.len() < all);
     undo(&mut h, "cmd+z");
-    assert_eq!(h.app.resin.support_hold, rs_core::SupportHold::Standard);
-    assert_eq!(h.app.scene.supports.len(), standard);
-    undo(&mut h, "cmd+shift+z");
-    assert_eq!(h.app.resin.support_hold, rs_core::SupportHold::Tough);
+    assert_eq!(h.app.supports.auto.keep_needed_above_pct, 0.0);
+    assert_eq!(h.app.scene.supports.len(), all);
 
-    // By mouse too.
-    h.click("Resin holds on supports Flexible");
-    h.settle();
-    assert_eq!(h.app.resin.support_hold, rs_core::SupportHold::Flexible);
+    assert_eq!(crate::supports::auto_options(&h.app).tip_hold, 1.0);
+    let d = density(&mut h);
+    assert!(d.get("resin_holds_on_supports").is_none(), "{d}");
+    for word in ["Tough", "Flexible", "Resin holds on supports"] {
+        assert!(!shows(&h, word), "{word} shown");
+        assert!(!h.labels().iter().any(|l| l.contains(word)), "{word} named");
+    }
 }
 
 /// get_supports gives each automatic tip its need; colouring by need is

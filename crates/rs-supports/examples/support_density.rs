@@ -24,7 +24,8 @@ use rs_supports::{
 };
 
 const THRESHOLDS: [f64; 5] = [0.0, 0.3, 0.5, 0.6, 0.8];
-const HOLDS: [(&str, f64); 2] = [("standard", 1.0), ("tough", 1.5)];
+/// Tips held as a standard resin's: the app counts every resin so.
+const HOLDS: [(&str, f64); 1] = [("standard", 1.0)];
 
 fn load(path: &str, rot: [f64; 3]) -> Mesh {
     let objects = rs_mesh::io::load_model(path).expect("model file");

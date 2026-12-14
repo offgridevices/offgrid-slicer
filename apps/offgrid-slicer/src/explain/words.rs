@@ -39,8 +39,6 @@ words! {
     KeepTipsNeededAbove: "Keep tips needed above" => "Every automatic tip is rated by how much the model needs it. \
              Raise this to leave out the tips needed less: fewer supports and marks. Islands, spots with no other tip close enough \
              and tips the part needs to hold on always stay, and the support check must still pass. 0 % keeps every tip",
-    ResinHoldsOnSupports: "Resin holds on supports" => "How well this resin holds on its supports. Tough resins bend rather than snap, \
-             so each tip counts as holding more and fewer can do; flexible ones hold less. Kept with the resin profile",
     OnlyWherePainted: "Only where painted" => "Automatic supports only where you painted with Paint supports; \
                  a model with nothing painted gets none",
     KeepSupportsPlacedByHand: "Keep supports placed by hand" => "Automatic supports replace only those placed automatically, \

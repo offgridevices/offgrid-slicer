@@ -124,7 +124,8 @@ pub struct AutoSupportOptions {
     /// How well the resin holds on its supports, as a share of what a
     /// standard resin's tip contact holds ([`crate::quality::TIP_MPA`]):
     /// the strength rule here and the support check both count each tip
-    /// as holding this much more (1: a standard resin).
+    /// as holding this much more (1: a standard resin). The app counts
+    /// every resin as standard until test prints show one holds more.
     pub tip_hold: f64,
     /// Rate every tip by how much the model needs it (0–1, kept in
     /// [`ParametricSupport::need`]) and drop those needed less than this,

@@ -2742,20 +2742,14 @@ Waiting for the printer to answer.	En attente de la réponse de l'imprimante.
 {} h {} m	{} h {} min
 {} m	{} min
 {} of {}	{} sur {}
-Change how the resin holds on supports	Modifier la tenue de la résine sur les supports
 Colour supports by need	Colorer les supports selon le besoin
 Every automatic tip is rated by how much the model needs it. Raise this to leave out the tips needed less: fewer supports and marks. Islands, spots with no other tip close enough and tips the part needs to hold on always stay, and the support check must still pass. 0 % keeps every tip	Chaque pointe automatique est notée selon le besoin qu'en a le modèle. Augmentez pour retirer les pointes moins utiles : moins de supports et de marques. Les îlots, les endroits sans autre pointe assez proche et les pointes nécessaires à la tenue de la pièce restent toujours, et la vérification des supports doit toujours réussir. 0 % garde toutes les pointes
-Flexible	Flexible
-How well this resin holds on its supports. Tough resins bend rather than snap, so each tip counts as holding more and fewer can do; flexible ones hold less. Kept with the resin profile	La tenue de cette résine sur ses supports. Les résines tenaces plient au lieu de casser : chaque pointe tient davantage et il en faut moins ; les flexibles tiennent moins. Enregistré avec le profil de résine
 Keep tips needed above	Garder les pointes utiles au-dessus de
 Kept {} more so the rest still hold: without them {}	{} de plus gardées pour que le reste tienne : sans elles {}
 Kept {} needed less: each is the closest tip to a spot that needs one	{} moins utiles gardées : chacune est la pointe la plus proche d'un endroit qui en a besoin
 Left out {} tips needed less than {} %	{} pointes retirées, utiles à moins de {} %
 Needed little	Peu utile
 Needed most	Très utile
-Resin holds on supports	Tenue de la résine sur les supports
-Standard	Standard
-Tough	Tenace
 a part would have nothing holding it	une pièce n'aurait rien pour la tenir
 a part would pull harder than its tips hold	une pièce tirerait plus fort que ses pointes ne tiennent
 a spot that needs a tip would have none close enough	un endroit qui a besoin d'une pointe n'en aurait aucune assez proche

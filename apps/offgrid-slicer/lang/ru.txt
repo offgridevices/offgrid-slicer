@@ -2742,20 +2742,14 @@ Waiting for the printer to answer.	Ожидание ответа принтер�
 {} h {} m	{} ч {} мин
 {} m	{} мин
 {} of {}	{} из {}
-Change how the resin holds on supports	Изменить, как смола держится на поддержках
 Colour supports by need	Окрашивать поддержки по нужности
 Every automatic tip is rated by how much the model needs it. Raise this to leave out the tips needed less: fewer supports and marks. Islands, spots with no other tip close enough and tips the part needs to hold on always stay, and the support check must still pass. 0 % keeps every tip	Каждый автоматический кончик оценивается по тому, насколько он нужен модели. Увеличьте, чтобы убрать менее нужные кончики: меньше поддержек и следов. Острова, места без другого кончика поблизости и кончики, которые нужны детали, чтобы держаться, остаются всегда, а проверка поддержек должна по-прежнему проходить. 0 % оставляет все кончики
-Flexible	Гибкая
-How well this resin holds on its supports. Tough resins bend rather than snap, so each tip counts as holding more and fewer can do; flexible ones hold less. Kept with the resin profile	Насколько хорошо эта смола держится на поддержках. Прочные смолы гнутся, а не ломаются, поэтому каждый кончик держит больше и их нужно меньше; гибкие держат слабее. Хранится в профиле смолы
 Keep tips needed above	Оставлять кончики нужнее, чем
 Kept {} more so the rest still hold: without them {}	Оставлено ещё {}, чтобы остальное держалось: без них {}
 Kept {} needed less: each is the closest tip to a spot that needs one	Оставлено {} менее нужных: каждый — ближайший кончик к месту, которому он нужен
 Left out {} tips needed less than {} %	Убрано {} кончиков, нужных меньше чем на {} %
 Needed little	Мало нужен
 Needed most	Очень нужен
-Resin holds on supports	Смола держится на поддержках
-Standard	Обычная
-Tough	Прочная
 a part would have nothing holding it	деталь осталась бы ничем не удержана
 a part would pull harder than its tips hold	деталь тянула бы сильнее, чем держат её кончики
 a spot that needs a tip would have none close enough	месту, которому нужен кончик, не хватило бы близкого кончика

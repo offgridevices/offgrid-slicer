@@ -2028,7 +2028,6 @@ pub(crate) fn auto_options(app: &App) -> AutoSupportOptions {
     // Inside: sealed cavities of a model hollowed elsewhere too.
     opts.support_cavities = a.interior;
     opts.keep_needed_above = Some((a.keep_needed_above_pct / 100.0).clamp(0.0, 1.0));
-    opts.tip_hold = app.resin.support_hold.factor();
     opts
 }
 
@@ -2830,7 +2829,6 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
     });
 
     let auto_before = app.supports.auto.clone();
-    let hold_before = app.resin.support_hold;
     theme::section(ui, "Automatic supports", |ui| {
         let s = &mut app.supports;
         let a = &mut s.auto;
@@ -2846,7 +2844,6 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
         need_settings(
             ui,
             &mut a.keep_needed_above_pct,
-            &mut app.resin.support_hold,
             &mut s.colour_by_need,
             &s.auto_notes,
         );
@@ -2994,40 +2991,17 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
     });
     // The plate grid's snapping and spacing are in this card too.
     crate::support_tools::bracing(app, ui, selected);
-    if moves_auto_supports(&auto_before, &app.supports.auto)
-        || app.resin.support_hold != hold_before
-    {
+    if moves_auto_supports(&auto_before, &app.supports.auto) {
         place_auto_again(app);
     }
     raft_section(app, ui, selected);
 }
 
-/// "Keep tips needed above", how well the resin holds on supports, what
-/// the last placement kept and left out, and colouring supports by need.
-fn need_settings(
-    ui: &mut egui::Ui,
-    pct: &mut f64,
-    hold: &mut rs_core::SupportHold,
-    colour: &mut bool,
-    notes: &AutoNotes,
-) {
-    use crate::explain::{Topic, Words};
+/// "Keep tips needed above", what the last placement kept and left out,
+/// and colouring supports by need.
+fn need_settings(ui: &mut egui::Ui, pct: &mut f64, colour: &mut bool, notes: &AutoNotes) {
     use crate::i18n::trf;
-    use rs_core::SupportHold;
     drag_in(ui, "Keep tips needed above", pct, 1.0, 0.0..=100.0, " %");
-    rows::choices(ui, "Resin holds on supports", |ui| {
-        for (h, words) in [
-            (SupportHold::Standard, "Standard"),
-            (SupportHold::Tough, "Tough"),
-            (SupportHold::Flexible, "Flexible"),
-        ] {
-            let r = segmented::toggle(ui, *hold == h, words);
-            let r = theme::in_row(r, "Resin holds on supports", words);
-            if crate::explain::on_hover(r, Topic::Words(Words::ResinHoldsOnSupports)).clicked() {
-                *hold = h;
-            }
-        }
-    });
     let checked =
         |t: &&rs_supports::Thinning| t.why_kept.contains(&rs_supports::Shortfall::CheckFailed);
     if notes.thinning.as_ref().filter(checked).is_some() {
@@ -3076,13 +3050,12 @@ fn need_settings(
     }
 }
 
-/// "Keep tips needed above", the resin's hold, colouring by need and what
+/// "Keep tips needed above", colouring by need and what
 /// the last automatic placement kept and left out, for agents.
 pub(crate) fn density_state(app: &App) -> serde_json::Value {
     let a = &app.supports.auto;
     let mut v = serde_json::json!({
         "keep_needed_above_pct": a.keep_needed_above_pct,
-        "resin_holds_on_supports": app.resin.support_hold.name(),
         "colour_by_need": app.supports.colour_by_need,
     });
     if let Some(t) = &app.supports.auto_notes.thinning {

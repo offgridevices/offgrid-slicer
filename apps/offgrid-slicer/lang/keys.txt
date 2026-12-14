@@ -318,7 +318,6 @@ Cancel the download
 Cannot hollow: the object's transform is degenerate
 Centre
 Change another normal-layer setting from this height up
-Change how the resin holds on supports
 Change printer or resin
 Change settings from this layer up
 Change the Prepare settings
@@ -773,7 +772,6 @@ Fix the settings marked in red first
 Fix the {} in Print settings: {}
 FlashForge SVGX
 Flat view, no perspective: click for perspective
-Flexible
 Folder
 Folder for print files
 Folder for the plates' print files
@@ -971,7 +969,6 @@ How thick the relief is where it is thinnest.
 How thick the ring's band is.
 How thick the support is. Thicker supports are stiffer and carry heavy parts; thinner ones use less resin. The support types use 1 mm (Light) to 3 mm (Heavy).
 How thick the wall of a hollowed model is. Thicker walls are stronger; thinner ones use less resin. Most prints are fine at 2 to 3 mm.
-How well this resin holds on its supports. Tough resins bend rather than snap, so each tip counts as holding more and fewer can do; flexible ones hold less. Kept with the resin profile
 How wide each drain hole is. A hollow model needs holes so the liquid resin inside can drain out and be washed out; wider drains faster.
 How wide the bars of a grid or web raft are. Wider bars hold better; narrower ones use less resin.
 How wide the brush paints.
@@ -1732,7 +1729,6 @@ Reset to recommended settings · {} to undo
 Reshape, branch, fill a line, make them a support type
 Resin
 Resin cost
-Resin holds on supports
 Resin name
 Resin profile
 Resin profile not loaded: {}
@@ -2035,7 +2031,6 @@ Square holes
 Stage
 Stage {}
 Stand short ones on taller neighbours among them (Option+Shift+P)
-Standard
 Standing on a model
 Stands on the selected support's shaft, or the nearest one (Option+click)
 Start
@@ -2310,7 +2305,6 @@ Top and bottom skin
 Top steps
 Top, bottom, front, back, left, right · zoom
 Total: {}
-Tough
 Transition layers
 Triangles
 Triangles now

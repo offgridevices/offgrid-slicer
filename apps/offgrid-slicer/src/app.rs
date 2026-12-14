@@ -338,24 +338,10 @@ pub(crate) struct Snapshot {
 /// and the panel's other choices, kept between launches ([`PanelPrefs`]).
 /// A change to any of them, by any control, window or agent tool, is an
 /// undo step of its own once it is made ([`App::note_settings`]).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Settings {
     pub prepare: PrepareSettings,
     pub panel: PanelPrefs,
-    /// How well the resin holds on supports, with the resin profile it is
-    /// in (its identity): kept in the resin profile, but picked in the
-    /// Supports panel beside the settings it changes, so undo brings it
-    /// back with them (the rest of the resin profile it leaves as it is).
-    /// Another resin profile taken is no step: undo leaves it as it is.
-    pub resin_hold: (String, rs_core::SupportHold),
-}
-
-impl PartialEq for Settings {
-    fn eq(&self, other: &Self) -> bool {
-        self.prepare == other.prepare
-            && self.panel == other.panel
-            && (self.resin_hold.0 != other.resin_hold.0 || self.resin_hold.1 == other.resin_hold.1)
-    }
 }
 
 impl Settings {
@@ -363,23 +349,16 @@ impl Settings {
         Self {
             prepare: PrepareSettings::of(app),
             panel: PanelPrefs::of(app),
-            resin_hold: (app.resin.identity(), app.resin.support_hold),
         }
     }
 
     fn put(&self, app: &mut App) {
         self.prepare.put(app);
         self.panel.put(app);
-        if app.resin.identity() == self.resin_hold.0 {
-            app.resin.support_hold = self.resin_hold.1;
-        }
     }
 
     /// What changed from `self` to `now`, as the Edit menu names the step.
     fn change(&self, now: &Self) -> &'static str {
-        if self.resin_hold.0 == now.resin_hold.0 && self.resin_hold.1 != now.resin_hold.1 {
-            return "Change how the resin holds on supports";
-        }
         let (a, b) = (&self.prepare, &now.prepare);
         if a.raft != b.raft {
             let mut size_only = a.raft.clone();

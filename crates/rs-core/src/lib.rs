@@ -20,8 +20,7 @@ pub use limits::Limit;
 pub use printer::{GcodeTemplate, Network, PrinterProfile, Sl1Tilt, TiltSpeed};
 pub use profiles::{FieldError, ProfileError};
 pub use resin::{
-    HeightRange, Proven, RangeSetting, ResinProfile, SlowSection, StageSettings, SupportHold,
-    XyCompensation,
+    HeightRange, Proven, RangeSetting, ResinProfile, SlowSection, StageSettings, XyCompensation,
 };
 
 /// Test fixtures shared with other crates' tests.

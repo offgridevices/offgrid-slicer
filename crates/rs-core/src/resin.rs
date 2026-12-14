@@ -166,57 +166,6 @@ pub struct ResinProfile {
     /// model is widest).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub height_ranges: Vec<HeightRange>,
-    /// How well the resin holds on its supports (Standard unless the
-    /// person picks another): automatic supports and the support check
-    /// count each tip as holding this much ([`SupportHold::factor`]).
-    #[serde(default, skip_serializing_if = "SupportHold::is_standard")]
-    pub support_hold: SupportHold,
-}
-
-/// How well a resin holds on its supports, as a class the person picks.
-/// The factors are this app's own cautious estimates, not any resin
-/// maker's figures: makers publish tensile strength and elongation for
-/// fully cured parts, not for a freshly printed support tip, so no
-/// maker's number is turned into a class here.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum SupportHold {
-    /// Most resins, and the cheap ones: tips hold as the app has always
-    /// counted them.
-    #[default]
-    Standard,
-    /// Tough, ABS-like and engineering resins that bend rather than
-    /// snap: each tip counted as holding half as much again.
-    Tough,
-    /// Flexible and elastic resins: soft tips that stretch, counted as
-    /// holding a quarter less.
-    Flexible,
-}
-
-impl SupportHold {
-    pub const ALL: [Self; 3] = [Self::Standard, Self::Tough, Self::Flexible];
-
-    /// What a tip holds, as a share of a standard resin's tip.
-    pub fn factor(self) -> f64 {
-        match self {
-            Self::Standard => 1.0,
-            Self::Tough => 1.5,
-            Self::Flexible => 0.75,
-        }
-    }
-
-    /// Its name, as the app shows it.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Standard => "Standard",
-            Self::Tough => "Tough",
-            Self::Flexible => "Flexible",
-        }
-    }
-
-    pub fn is_standard(&self) -> bool {
-        *self == Self::Standard
-    }
 }
 
 /// A print that came out well with a resin profile's settings.
@@ -544,11 +493,6 @@ impl ResinProfile {
     /// rest after the retract. The other waits and the light intensity are
     /// not given by Phrozen: no wait, and full light, as other slicers
     /// write for these printers.
-    ///
-    /// How it holds on supports stays Standard: Phrozen publishes 21–35 MPa
-    /// tensile stress at break and 12–20 % elongation at break for Aqua 8K
-    /// (eu.phrozen3d.com/products/aqua-8k-resin, Specs, read 2026-12-14),
-    /// figures for cured parts, not for a freshly printed tip.
     pub fn phrozen_aqua_8k_gray(
         printer: &str,
         bottom: (u32, f64),
@@ -676,9 +620,7 @@ fn format_number(v: f64) -> String {
 }
 
 /// A sample resin fixture: an "Elegoo ABS-Like V3 Black" profile for the
-/// Saturn 4 Ultra at 50 µm. Only print-relevant values. How it holds on
-/// supports stays Standard: Elegoo's product page for ABS-Like Resin 3.0
-/// gives no tensile strength or elongation (read 2026-12-14).
+/// Saturn 4 Ultra at 50 µm. Only print-relevant values.
 #[doc(hidden)]
 pub fn fixture_abs_like_v3_black_50um() -> ResinProfile {
     ResinProfile {
@@ -740,31 +682,12 @@ pub fn fixture_abs_like_v3_black_50um() -> ResinProfile {
         compensate_supports: false,
         slow_section: None,
         height_ranges: Vec::new(),
-        support_hold: SupportHold::Standard,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::fixture_abs_like_v3_black_50um as abs_like_v3_black_50um;
-
-    /// Standard is left out of a saved profile, so profiles saved before
-    /// the setting existed read back the same; the others round-trip.
-    #[test]
-    fn support_hold_saves_only_when_not_standard() {
-        use super::SupportHold;
-        let mut p = abs_like_v3_black_50um();
-        let plain = serde_json::to_string(&p).unwrap();
-        assert!(!plain.contains("support_hold"), "{plain}");
-        let back: super::ResinProfile = serde_json::from_str(&plain).unwrap();
-        assert_eq!(back.support_hold, SupportHold::Standard);
-        for h in [SupportHold::Tough, SupportHold::Flexible] {
-            p.support_hold = h;
-            let json = serde_json::to_string(&p).unwrap();
-            let back: super::ResinProfile = serde_json::from_str(&json).unwrap();
-            assert_eq!(back.support_hold, h);
-        }
-    }
 
     #[test]
     fn header_name_has_two_trailing_spaces() {
