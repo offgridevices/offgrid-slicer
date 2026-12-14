@@ -143,6 +143,9 @@ pub(crate) fn unsupported_islands(
         return Vec::new();
     }
     let bvh = rs_mesh::Bvh::build(&all);
+    if stop() {
+        return Vec::new();
+    }
     let opts = rs_supports::IslandOptions {
         layer_mm: (resin.normal.layer_height_um / 1000.0).max(0.01),
         ..Default::default()
@@ -320,6 +323,61 @@ mod tests {
         assert!((s.volume_mm3 - 200.0).abs() < 3.0, "{}", s.volume_mm3);
         assert!(s.goo.len() > 1000);
         assert!(s.crop.is_some());
+    }
+
+    /// A slice left behind (another slice started, the plate closed) stops
+    /// within about a second instead of using the computer to the end, and
+    /// dropping it does not wait for it.
+    #[test]
+    fn a_dropped_slice_stops_soon() {
+        use std::sync::Mutex;
+        use std::time::{Duration, Instant};
+        let mut scene = Scene::new();
+        // Nearly the whole screen, 4000 layers: many seconds of work.
+        let block = Arc::new(rs_mesh::cuboid(
+            Vec3::new(-100.0, -55.0, 0.0),
+            Vec3::new(100.0, 55.0, 200.0),
+        ));
+        scene.add_object("block", ObjectKind::Model, block, Mat4::IDENTITY);
+        let printer = PrinterProfile::elegoo_saturn_4_ultra();
+        let resin = rs_core::resin::fixture_abs_like_v3_black_50um();
+        let input =
+            SliceInput::from_scene(1, &scene, &[], &printer, &resin, SliceSettings::default());
+        let ctx = egui::Context::default();
+        // When the work ended, and whether it said it was cancelled.
+        let ended: Arc<Mutex<Option<(Instant, bool)>>> = Arc::default();
+        let seen = ended.clone();
+        let job = Job::spawn("Slicing", &ctx, move |ctl| {
+            let r = run(&input, ctl);
+            let cancelled = r.as_ref().is_err_and(|e| e.contains("cancelled"));
+            *seen.lock().unwrap() = Some((Instant::now(), cancelled));
+            r.map(|_| ())
+        });
+        let t = Instant::now();
+        while job.progress() < 0.02 {
+            assert!(
+                t.elapsed() < Duration::from_secs(60),
+                "slicing never started"
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let dropped = Instant::now();
+        drop(job);
+        assert!(
+            dropped.elapsed() < Duration::from_millis(50),
+            "dropping waited for the work"
+        );
+        let deadline = dropped + Duration::from_secs(10);
+        let (at, cancelled) = loop {
+            if let Some(e) = *ended.lock().unwrap() {
+                break e;
+            }
+            assert!(Instant::now() < deadline, "the dropped slice kept running");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert!(cancelled, "the slice ran to its end instead of stopping");
+        let took = at.saturating_duration_since(dropped);
+        assert!(took < Duration::from_secs(1), "stopped after {took:?}");
     }
 
     fn wait(mut job: Job<SliceJobOutput>) -> SliceJobOutput {

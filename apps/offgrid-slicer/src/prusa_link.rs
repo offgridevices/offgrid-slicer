@@ -132,7 +132,7 @@ pub fn send(app: &mut App) {
     let printer = app.printer.clone();
     app.prusa.status = None;
     app.prusa.sending = Some(name.clone());
-    app.prusa.job = Some(Job::spawn("Sending to the printer", &app.ctx, move |ctl| {
+    let job = Job::spawn("Sending to the printer", &app.ctx, move |ctl| {
         let addr = resolve(&login.address)?;
         let data = crate::print_files::bytes(&printer, Path::new(&name), &goo, &|f| {
             ctl.set_progress(f * 0.5);
@@ -147,7 +147,9 @@ pub fn send(app: &mut App) {
                 rs_printer::Error::Cancelled => crate::i18n::trf("Stopped sending {}", &[&name]),
                 e => crate::i18n::trf("Could not send {}: {}", &[&name, &e]),
             })
-    }));
+    });
+    // A send stopped halfway would leave part of a file on the printer.
+    app.prusa.job = Some(job.finish_even_if_dropped());
 }
 
 /// Pick up a finished check or send.
