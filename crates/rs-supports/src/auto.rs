@@ -1275,82 +1275,34 @@ type Found = (Vec<IslandStart>, Vec<Candidate>);
 /// for it to stand flat on the plate ([`wants_lift`]).
 pub const STANDS_FLAT_SHARE: f64 = 0.1;
 
-/// Least area of undersides too low for a tip that calls for a lift
-/// ([`wants_lift`]), mm²: below it, a speck of a corner.
-pub const TOO_LOW_MM2: f64 = 1.0;
+/// Least area of a model's faces lying on the plate for it to stand flat
+/// on the plate whatever its footprint ([`wants_lift`]), mm²: a figure on
+/// a round base 12 mm across, say.
+pub const STANDS_FLAT_MM2: f64 = 100.0;
 
 /// Whether `model`, resting on the plate, wants lifting before automatic
-/// supports: undersides needing support (flatter than the overhang angle)
-/// lie lower than a tip's length over the plate, beyond what its contact
-/// with the plate holds, so no tip fits under them and they would print
-/// on nothing. One standing flat on the plate (its faces lying on it cover
-/// [`STANDS_FLAT_SHARE`] of its footprint or more) stays: it prints on its
-/// base. So does one already off the plate.
-pub fn wants_lift(model: &Mesh, opts: &AutoSupportOptions) -> bool {
+/// supports: it rests there without standing flat (on a corner, an edge,
+/// a point or a curve), so its undersides next to the plate have no room
+/// for a tip and a sliver of contact holds it up. It stands flat when its
+/// faces lying on the plate cover [`STANDS_FLAT_SHARE`] of its footprint
+/// or [`STANDS_FLAT_MM2`]: then it prints on its base and stays. So does
+/// a model already off the plate, or with nothing on it.
+pub fn wants_lift(model: &Mesh) -> bool {
     let on = PlateContact::ON_PLATE_MM;
     let b = model.bounds();
     if model.triangles.is_empty() || b.min.z > on {
         return false;
     }
-    let all_on = |[p, q, r]: [Vec3; 3]| p.z <= on && q.z <= on && r.z <= on;
-    let normal = |[p, q, r]: [Vec3; 3]| (q - p).cross(r - p);
     let flat: f64 = (0..model.triangles.len())
         .map(|t| model.triangle(t))
-        .filter(|&tri| all_on(tri))
-        .map(normal)
+        .filter(|&[p, q, r]| p.z <= on && q.z <= on && r.z <= on)
+        .map(|[p, q, r]| (q - p).cross(r - p))
         .filter(|n| n.length() > 0.0 && -n.z / n.length() > 0.99)
         .map(|n| n.length() / 2.0)
         .sum();
-    if flat >= STANDS_FLAT_SHARE * (b.max.x - b.min.x) * (b.max.y - b.min.y) {
-        return false;
-    }
-    let len = tip_settings(&opts.settings).length;
-    let needs = opts.overhang_angle_deg.clamp(0.0, 90.0).to_radians().cos();
-    let foot = PlateContact::of(model);
-    let mut low = 0.0;
-    for t in 0..model.triangles.len() {
-        let tri = model.triangle(t);
-        let n = normal(tri);
-        let lowest = tri[0].z.min(tri[1].z).min(tri[2].z);
-        if all_on(tri) || n.length() <= 0.0 || -n.z / n.length() <= needs || lowest >= len {
-            continue;
-        }
-        // Pieces of about a millimetre, each judged at its middle.
-        let longest = (0..3)
-            .map(|i| (tri[i] - tri[(i + 1) % 3]).length())
-            .fold(0.0, f64::max);
-        let k = (longest / LIFT_PIECE_MM).ceil().clamp(1.0, 64.0) as usize;
-        let piece = n.length() / 2.0 / (k * k) as f64;
-        let at = |i: f64, j: f64| {
-            let (u, v) = (i / k as f64, j / k as f64);
-            tri[0] + (tri[1] - tri[0]) * u + (tri[2] - tri[0]) * v
-        };
-        for i in 0..k {
-            for j in 0..k - i {
-                let (i, j) = (i as f64, j as f64);
-                // The piece pointing up, and the one pointing down beside it.
-                let mut mids = vec![(at(i, j) + at(i + 1.0, j) + at(i, j + 1.0)) * (1.0 / 3.0)];
-                if i + j + 2.0 <= k as f64 {
-                    mids.push(
-                        (at(i + 1.0, j) + at(i, j + 1.0) + at(i + 1.0, j + 1.0)) * (1.0 / 3.0),
-                    );
-                }
-                for m in mids {
-                    if m.z < len && !foot.holds(m, opts.overhang_angle_deg, len) {
-                        low += piece;
-                    }
-                }
-            }
-        }
-        if low >= TOO_LOW_MM2 {
-            return true;
-        }
-    }
-    false
+    let footprint = (b.max.x - b.min.x) * (b.max.y - b.min.y);
+    flat < (STANDS_FLAT_SHARE * footprint).min(STANDS_FLAT_MM2)
 }
-
-/// Size of the pieces [`wants_lift`] judges a face in, mm.
-const LIFT_PIECE_MM: f64 = 1.0;
 
 /// Where a model touches the plate: the edges of its faces lying on it.
 pub(crate) struct PlateContact {
@@ -2465,12 +2417,11 @@ mod tests {
     /// An island 0.3 mm over a ledge, too close even for a mini of the
     /// usual length, gets a mini across the gap: without it the island
     /// would start on the vat film.
-    /// A cube tipped onto one corner rests on the plate with undersides
-    /// too low for a tip, and wants lifting; standing flat on a face, or
-    /// already off the plate, it stays where it is.
+    /// A cube tipped onto one corner, or a cone on its point, rests on the
+    /// plate without standing flat and wants lifting; standing flat on a
+    /// face, or already off the plate, it stays where it is.
     #[test]
     fn a_part_resting_tilted_on_the_plate_wants_lifting_and_a_flat_one_not() {
-        let opts = AutoSupportOptions::for_preset(SupportPreset::Medium);
         let on_plate = |mut m: Mesh, z: f64| {
             let b = m.bounds();
             m.transform(&Mat4::translation(Vec3::new(0.0, 0.0, z - b.min.z)));
@@ -2480,9 +2431,19 @@ mod tests {
         let mut tilted = cube();
         tilted.transform(&Mat4::rotation(Vec3::X, 35f64.to_radians()));
         tilted.transform(&Mat4::rotation(Vec3::Y, 30f64.to_radians()));
-        assert!(wants_lift(&on_plate(tilted.clone(), 0.0), &opts));
-        assert!(!wants_lift(&on_plate(tilted, 5.0), &opts));
-        assert!(!wants_lift(&on_plate(cube(), 0.0), &opts));
+        assert!(wants_lift(&on_plate(tilted.clone(), 0.0)));
+        assert!(!wants_lift(&on_plate(tilted, 5.0)));
+        assert!(!wants_lift(&on_plate(cube(), 0.0)));
+        let mut cone = rs_mesh::shapes::frustum(15.0, 0.0, 36.0, 64, 0.0);
+        cone.transform(&Mat4::rotation(Vec3::X, std::f64::consts::PI));
+        assert!(wants_lift(&on_plate(cone, 0.0)));
+        // A wide figure on a small round base stands on it.
+        let mut figure = rs_mesh::shapes::frustum(7.0, 7.0, 3.0, 64, 0.0);
+        figure.append(&cuboid(
+            Vec3::new(-40.0, -40.0, 3.0),
+            Vec3::new(40.0, 40.0, 30.0),
+        ));
+        assert!(!wants_lift(&on_plate(figure, 0.0)));
     }
 
     /// What the check still finds after placing gets a tip of its own,

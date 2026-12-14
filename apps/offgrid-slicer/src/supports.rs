@@ -2053,7 +2053,7 @@ fn place_auto(app: &mut App, ctx: &egui::Context, objects: &[u64], follow_up: bo
             continue;
         };
         let (mesh, name) = (o.world_mesh(), o.name.clone());
-        if !rs_supports::wants_lift(&mesh, &check.auto) {
+        if !rs_supports::wants_lift(&mesh) {
             continue;
         }
         let Some(mut p) = app.placements.get(&id).copied() else {

@@ -48,7 +48,7 @@ mod trace;
 
 pub use auto::{
     AutoSupportError, AutoSupportOptions, AutoSupportResult, FLAT_SHARE, LoadSizing,
-    STANDS_FLAT_SHARE, SecondaryOptions, SecondarySize, SteadyingOptions, TOO_LOW_MM2,
+    STANDS_FLAT_MM2, STANDS_FLAT_SHARE, SecondaryOptions, SecondarySize, SteadyingOptions,
     auto_supports, auto_supports_among, auto_supports_checked, steadying_settings, wants_lift,
 };
 pub use bracing::{BraceDiagonals, BracePattern, BracingOptions, brace_supports};
