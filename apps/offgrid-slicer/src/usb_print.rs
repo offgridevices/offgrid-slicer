@@ -484,7 +484,9 @@ fn start(app: &mut App, ask: &Ask) {
     app.usb_print.showing = None;
     let job = Job::spawn_untracked("Printing over USB", &app.ctx, move |_| {
         print(source, &file, &link, &stop_gcode, &c, &sh, &ctx)
-    });
+    })
+    // The print has its own Stop; dropping the job never cuts the printer off.
+    .finish_even_if_dropped();
     app.usb_print.run = Some(Running {
         name,
         control,

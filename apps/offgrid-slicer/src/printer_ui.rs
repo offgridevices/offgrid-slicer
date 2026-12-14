@@ -618,7 +618,8 @@ impl PrinterUi {
         });
         self.just_sent = None;
         self.upload = Some(UploadState {
-            job,
+            // A send stopped halfway would leave part of a file on the printer.
+            job: job.finish_even_if_dropped(),
             progress,
             preview,
         });
@@ -645,7 +646,7 @@ impl PrinterUi {
             return;
         }
         let opts = self.sdcp.clone();
-        self.delete_job = Some(Job::spawn("Deleting file", ctx, move |_| {
+        let job = Job::spawn("Deleting file", ctx, move |_| {
             let c = SdcpClient::connect_with(ip, opts).map_err(|e| e.to_string())?;
             let r = c.delete_files(&[file.as_str()], &[]);
             c.close();
@@ -658,7 +659,8 @@ impl PrinterUi {
                     &[&failed.join(", ")],
                 ))
             }
-        }));
+        });
+        self.delete_job = Some(job.finish_even_if_dropped());
     }
 
     /// Send `action` to the printer now (after any confirmation).
@@ -689,7 +691,7 @@ impl PrinterUi {
             c.close();
             r.map_err(|e| e.to_string())
         });
-        self.control_job = Some((what, job));
+        self.control_job = Some((what, job.finish_even_if_dropped()));
     }
 
     /// Drain background results; call every frame.

@@ -75,6 +75,9 @@ pub struct Job<T> {
     tracked: Option<(Live, u64)>,
     /// When it started, for the log.
     started: Instant,
+    /// Whether dropping it unfinished asks its work to stop (see
+    /// [`Job::finish_even_if_dropped`]).
+    stop_when_dropped: bool,
 }
 
 impl<T: Send + 'static> Job<T> {
@@ -130,6 +133,7 @@ impl<T: Send + 'static> Job<T> {
             finished: false,
             tracked,
             started: Instant::now(),
+            stop_when_dropped: true,
         };
         let worker_ctl = ctl.clone();
         let language = crate::i18n::current();
@@ -148,6 +152,17 @@ impl<T: Send + 'static> Job<T> {
 }
 
 impl<T> Job<T> {
+    /// Let the work run to its end even when the job is dropped unfinished.
+    /// For work that talks to a printer (a send, a delete, a print
+    /// command): stopping it halfway could leave a half-sent file on the
+    /// printer, so a dropped one finishes on its own as before. Only the
+    /// user's own Stop (`cancel`) stops it, at the point its work allows.
+    #[must_use]
+    pub fn finish_even_if_dropped(mut self) -> Self {
+        self.stop_when_dropped = false;
+        self
+    }
+
     /// The result, once; `None` while running.
     pub fn poll(&mut self) -> Option<T> {
         if self.finished {
@@ -206,10 +221,19 @@ impl<T> Job<T> {
 }
 
 impl<T> Drop for Job<T> {
-    /// A job dropped unfinished (abandoned or replaced) no longer counts.
+    /// A job dropped unfinished (abandoned or replaced) no longer counts,
+    /// and its work is asked to stop, so an abandoned slice does not keep
+    /// the computer busy. It is not waited for: the work sees the flag at
+    /// its next check and ends on its own thread. Work marked
+    /// [`Job::finish_even_if_dropped`] is left to finish instead.
     fn drop(&mut self) {
         if !self.finished {
-            log::debug!("left unfinished: {}", self.label);
+            if self.stop_when_dropped {
+                log::debug!("left unfinished, asked to stop: {}", self.label);
+                self.cancel.store(true, Ordering::Relaxed);
+            } else {
+                log::debug!("left unfinished, left to finish: {}", self.label);
+            }
         }
         self.finish();
     }
@@ -256,6 +280,90 @@ mod tests {
         // An abandoned job stops counting too.
         drop(Job::spawn("left", &ctx, |_| ()));
         assert!(running(&ctx).is_empty());
+    }
+
+    /// Wait up to `limit` for `flag`; how long it took.
+    fn wait_for(flag: &AtomicBool, limit: std::time::Duration) -> Option<std::time::Duration> {
+        let t = Instant::now();
+        while t.elapsed() < limit {
+            if flag.load(Ordering::Relaxed) {
+                return Some(t.elapsed());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        None
+    }
+
+    #[test]
+    fn a_dropped_job_is_asked_to_stop() {
+        let ctx = egui::Context::default();
+        let stopped = Arc::new(AtomicBool::new(false));
+        let s = stopped.clone();
+        let job = Job::spawn("busy", &ctx, move |c| {
+            while !c.cancel_flag().load(Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            s.store(true, Ordering::Relaxed);
+        });
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        assert!(!stopped.load(Ordering::Relaxed));
+        drop(job);
+        let took = wait_for(&stopped, std::time::Duration::from_secs(5));
+        assert!(
+            took.is_some_and(|t| t < std::time::Duration::from_secs(1)),
+            "{took:?}"
+        );
+        assert!(running(&ctx).is_empty());
+    }
+
+    #[test]
+    fn a_finished_job_is_not_touched_by_its_drop() {
+        let ctx = egui::Context::default();
+        let kept: Arc<Mutex<Option<JobCtl>>> = Arc::default();
+        let k = kept.clone();
+        let mut slot = Some(Job::spawn("sum", &ctx, move |c| {
+            *k.lock().unwrap() = Some(c.clone());
+            40 + 2
+        }));
+        let mut got = None;
+        for _ in 0..2000 {
+            if let Some(v) = take_done(&mut slot) {
+                got = Some(v);
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        // Taking the result dropped the job: it was finished, so it is not
+        // marked cancelled and its result stands.
+        assert_eq!(got, Some(42));
+        assert!(slot.is_none());
+        let ctl = kept.lock().unwrap().clone().expect("work ran");
+        assert!(!ctl.cancel_flag().load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_printer_job_finishes_even_if_dropped() {
+        let ctx = egui::Context::default();
+        // (finished, saw a cancel)
+        let ended = Arc::new((AtomicBool::new(false), AtomicBool::new(false)));
+        let e = ended.clone();
+        let job = Job::spawn("send", &ctx, move |c| {
+            for _ in 0..50 {
+                if c.cancel_flag().load(Ordering::Relaxed) {
+                    e.1.store(true, Ordering::Relaxed);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            e.0.store(true, Ordering::Relaxed);
+        })
+        .finish_even_if_dropped();
+        drop(job);
+        assert!(running(&ctx).is_empty());
+        assert!(wait_for(&ended.0, std::time::Duration::from_secs(5)).is_some());
+        assert!(
+            !ended.1.load(Ordering::Relaxed),
+            "the send was told to stop"
+        );
     }
 
     #[test]
