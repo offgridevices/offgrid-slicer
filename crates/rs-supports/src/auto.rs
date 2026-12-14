@@ -568,13 +568,13 @@ fn repair(
     }
     for u in &q.unheld {
         // The piece's underside under its centre: where a ray down from
-        // inside it leaves the model.
+        // inside it leaves the model. A scanned piece may have its faces
+        // turned inside out; its underside faces down all the same.
         let p = v(u.at);
-        if let Some(hit) = bvh.ray_cast(p, -Vec3::Z, 1.0).filter(|h| !h.front_face) {
-            wanted.push(Candidate::on_surface(
-                hit.point,
-                normal_of(model, hit.triangle),
-            ));
+        if let Some(hit) = bvh.ray_cast(p, -Vec3::Z, 1.0) {
+            let n = normal_of(model, hit.triangle);
+            let n = if n.z > 0.0 { -n } else { n };
+            wanted.push(Candidate::on_surface(hit.point, n));
         }
     }
     let mut kept = SpatialHash::new(opts.min_tip_spacing_mm.max(0.5));
@@ -2449,6 +2449,44 @@ mod tests {
     /// What the check still finds after placing gets a tip of its own,
     /// and the tips of a piece pulled harder than they hold the strongest
     /// contact point when no overhang place near it is free.
+    #[test]
+    /// A loose piece of a scan with its faces turned inside out still
+    /// gets a tip under it.
+    fn repair_holds_a_loose_piece_turned_inside_out() {
+        let mut model = cuboid(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 10.0));
+        let mut piece = cuboid(Vec3::new(6.0, 0.0, 6.0), Vec3::new(8.0, 2.0, 6.5));
+        for t in &mut piece.triangles {
+            t.swap(1, 2);
+        }
+        model.append(&piece);
+        let bvh = Bvh::build(&model);
+        let opts = AutoSupportOptions::for_preset(SupportPreset::Medium);
+        let q = Quality {
+            unheld: vec![crate::quality::Unheld {
+                at: [7.0, 1.0, 6.25],
+                area_mm2: 4.0,
+                force_n: 0.1,
+            }],
+            ..Quality::default()
+        };
+        let mut placed = Vec::new();
+        let n = repair(
+            &model,
+            &bvh,
+            &model,
+            &bvh,
+            &q,
+            &[],
+            &mut placed,
+            &opts,
+            &None,
+        );
+        assert_eq!((n, placed.len()), (1, 1));
+        let [x, y, z] = placed[0].tip;
+        assert!((x - 7.0).abs() < 1e-6 && (y - 1.0).abs() < 1e-6 && (z - 6.0).abs() < 1e-6);
+        assert!(placed[0].tip_normal[2] < 0.0);
+    }
+
     #[test]
     fn repair_holds_what_the_check_found() {
         let mut model = cuboid(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 10.0));
