@@ -256,3 +256,16 @@ fn checking_while_placing_matches_the_check_after() {
         assert_eq!(during.islands_left + during.specks_left, 0, "{name}");
     }
 }
+
+/// A tip touching an island a hair above the slice the island first shows
+/// in holds it from that slice on: the check's layers are 0.1 mm apart,
+/// and the island's underside (6.345 mm) is under the slice at 6.35 mm,
+/// its tip's contact (6.352 mm) just over it.
+#[test]
+fn a_tip_a_hair_above_a_slice_holds_the_island_that_slice_starts() {
+    let mut model = cuboid(v(0.0, 0.0, 0.0), v(2.0, 2.0, 10.0));
+    model.append(&cuboid(v(2.6, 0.0, 6.345), v(5.0, 2.0, 8.0)));
+    let tips = [tip_at(3.2, 1.0, 6.352), tip_at(4.4, 1.0, 6.352)];
+    let q = check(&model, &tips);
+    assert!(q.unheld.is_empty(), "{:?}", q.unheld);
+}

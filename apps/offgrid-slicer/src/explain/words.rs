@@ -83,7 +83,7 @@ words! {
     MediumOverhangsFrom: "Medium overhangs from" => "An overhang support holding at least this much model (by volume) gets the medium load's type.",
     LargeOverhangsFrom: "Large overhangs from" => "An overhang support holding at least this much model (by volume) gets the large load's type.",
     LoadSupports: "Load" => "The support type for each load: what a support holds, small, medium or large, picks Light, Medium or Heavy.",
-    IslandSupports: "Island supports" => "The support type under islands, the parts that start in mid-air: the same as the rest, or Light, Medium or Heavy.",
+    IslandSupports: "Island supports" => "The support type under islands, the parts that start in mid-air. Automatic: small islands get the next lighter tips, the rest the same as the others. Or always Light, Medium or Heavy.",
     UseThisSize: "Use this size" => "Islands whose part grows to this size get extra tips under them.",
     WeighedWithin: "Weighed within" => "How far up from where an island starts its part is weighed, to judge how heavy it gets.",
     WeighingAtLeast: "Weighing at least" => "An island's part at least this big (by volume) gets this size's extra tips.",

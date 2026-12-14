@@ -274,7 +274,6 @@ Built-in profiles cannot be deleted	Los perfiles integrados no se pueden elimina
 Built-in profiles cannot be renamed: use Save as	Los perfiles integrados no se pueden renombrar: usar Guardar como
 Button 1 fits the view, button 2 looks from the top	El botón 1 ajusta la vista, el botón 2 mira desde arriba
 By its print file	Según su archivo de impresión
-By size	Por tamaño
 CWS file to print over USB	Archivo CWS para imprimir por USB
 CWS with slice.conf	CWS con slice.conf
 Camera	Cámara
@@ -1470,7 +1469,6 @@ Round pixels	Píxeles redondos
 Row {} column {}: {}. Every area is measured: Save the printer to keep them.	Fila {} columna {}: {}. Todas las zonas están medidas: guarde la impresora para conservarlas.
 Row {} column {}: {}. Now the next area.	Fila {} columna {}: {}. Ahora la zona siguiente.
 Runs {} in the source folder	Ejecuta {} en la carpeta de origen
-Same	Igual
 Sans	Sans
 Save	Guardar
 Save as makes the profile for the printer in use	Guardar como crea el perfil para la impresora en uso
@@ -2560,7 +2558,7 @@ An overhang support holding at least this much model (by volume) gets the medium
 An overhang support holding at least this much model (by volume) gets the large load's type.	Un soporte de voladizo que sostiene al menos esta cantidad de modelo (por volumen) recibe el tipo de la carga grande.
 Load	Carga
 The support type for each load: what a support holds, small, medium or large, picks Light, Medium or Heavy.	El tipo de soporte para cada carga: lo que sostiene un soporte, pequeño, mediano o grande, elige Ligero, Medio o Grueso.
-The support type under islands, the parts that start in mid-air: the same as the rest, or Light, Medium or Heavy.	El tipo de soporte bajo las islas, las partes que empiezan en el aire: igual que el resto, o Ligero, Medio o Grueso.
+The support type under islands, the parts that start in mid-air. Automatic: small islands get the next lighter tips, the rest the same as the others. Or always Light, Medium or Heavy.	El tipo de soporte bajo las islas, las partes que empiezan en el aire. Automático: las islas pequeñas reciben las puntas un grado más ligeras, el resto las mismas que los demás. O siempre Ligero, Medio o Pesado.
 Islands whose part grows to this size get extra tips under them.	Las islas cuya pieza crece hasta este tamaño reciben puntas extra debajo.
 How far up from where an island starts its part is weighed, to judge how heavy it gets.	Hasta qué altura desde donde empieza una isla se pesa su pieza, para juzgar cuánto llega a pesar.
 An island's part at least this big (by volume) gets this size's extra tips.	La pieza de una isla de al menos este tamaño (por volumen) recibe las puntas extra de este tamaño.

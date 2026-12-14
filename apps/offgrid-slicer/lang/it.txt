@@ -274,7 +274,6 @@ Built-in profiles cannot be deleted	I profili integrati non possono essere elimi
 Built-in profiles cannot be renamed: use Save as	I profili integrati non si possono rinominare: usa Salva con nome
 Button 1 fits the view, button 2 looks from the top	Il tasto 1 adatta la vista, il tasto 2 guarda dall'alto
 By its print file	In base al file di stampa
-By size	Per dimensione
 CWS file to print over USB	File CWS da stampare via USB
 CWS with slice.conf	CWS con slice.conf
 Camera	Fotocamera
@@ -1470,7 +1469,6 @@ Round pixels	Pixel rotondi
 Row {} column {}: {}. Every area is measured: Save the printer to keep them.	Riga {} colonna {}: {}. Tutte le aree sono misurate: salva la stampante per conservarle.
 Row {} column {}: {}. Now the next area.	Riga {} colonna {}: {}. Ora l'area successiva.
 Runs {} in the source folder	Esegue {} nella cartella sorgente
-Same	Uguale
 Sans	Sans
 Save	Salva
 Save as makes the profile for the printer in use	Salva come crea il profilo per la stampante in uso
@@ -2560,7 +2558,7 @@ An overhang support holding at least this much model (by volume) gets the medium
 An overhang support holding at least this much model (by volume) gets the large load's type.	Un supporto di sbalzo che regge almeno questa quantità di modello (per volume) riceve il tipo del carico grande.
 Load	Carico
 The support type for each load: what a support holds, small, medium or large, picks Light, Medium or Heavy.	Il tipo di supporto per ogni carico: ciò che regge un supporto, piccolo, medio o grande, sceglie Leggero, Medio o Pesante.
-The support type under islands, the parts that start in mid-air: the same as the rest, or Light, Medium or Heavy.	Il tipo di supporto sotto le isole, le parti che iniziano a mezz'aria: uguale al resto, oppure Leggero, Medio o Pesante.
+The support type under islands, the parts that start in mid-air. Automatic: small islands get the next lighter tips, the rest the same as the others. Or always Light, Medium or Heavy.	Il tipo di supporto sotto le isole, le parti che iniziano a mezz'aria. Automatico: le isole piccole ricevono le punte di un grado più leggere, il resto le stesse degli altri. Oppure sempre Leggero, Medio o Pesante.
 Islands whose part grows to this size get extra tips under them.	Le isole la cui parte cresce fino a questa dimensione ricevono punte extra sotto.
 How far up from where an island starts its part is weighed, to judge how heavy it gets.	Fino a che altezza da dove inizia un'isola viene pesata la sua parte, per valutare quanto diventa pesante.
 An island's part at least this big (by volume) gets this size's extra tips.	La parte di un'isola grande almeno così (per volume) riceve le punte extra di questa dimensione.

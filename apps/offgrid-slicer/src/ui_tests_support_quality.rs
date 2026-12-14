@@ -304,8 +304,9 @@ fn repair_mends_supports_through_the_model_and_copies() {
     assert_eq!(duplicates(&h), 0);
 }
 
-/// A cone turned upside down, with automatic supports: wherever no tip
-/// holds a part the film pulls on, the check says nothing holds it up
+/// A cone turned upside down and lifted 5 mm, with automatic supports
+/// and the tip under its point taken away: wherever no tip holds a part
+/// the film pulls on, the check says nothing holds it up
 /// (its own problem, in the card, in get_state's support_check and
 /// print_problems, and in Copy for AI's brief), never an infinite or NaN
 /// pull.
@@ -319,10 +320,25 @@ fn a_part_nothing_holds_is_said_so_never_inf() {
     h.step(Vec::new());
     h.agent_ok(
         "set_model_placement",
-        serde_json::json!({"id": id, "rotation": [180.0, 0.0, 0.0]}),
+        serde_json::json!({"id": id, "rotation": [180.0, 0.0, 0.0], "position": [0.0, 0.0, 5.0]}),
     );
     h.settle();
     auto(&mut h);
+    let lowest = h
+        .app
+        .scene
+        .supports
+        .iter()
+        .filter(|s| s.parent_tip_id.is_none())
+        .min_by(|a, b| a.tip[2].total_cmp(&b.tip[2]))
+        .map(|s| s.id.clone())
+        .expect("supports");
+    h.app.supports.edit.selected = [lowest].into();
+    assert!(crate::support_tools::delete_selected(&mut h.app));
+    h.settle();
+    // Removed by hand: measured again.
+    h.agent_ok("click", serde_json::json!({"name": "Check supports"}));
+    h.settle();
     h.click("2  Preview");
     h.settle();
     let state = h.agent_ok("get_state", serde_json::json!({}));

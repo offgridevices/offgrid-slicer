@@ -276,7 +276,7 @@ pub(crate) fn measure(
     }
 
     coverage(model, bvh, &holding, opts, islands, overhangs, &mut q);
-    peel(model, &holding, &holds, opts, &mut q);
+    peel(model, bvh, islands, &holding, &holds, opts, &mut q);
     q
 }
 
@@ -399,6 +399,44 @@ impl Pieces {
         self.tips[keep as usize] += self.tips[gone as usize];
         self.on_plate[keep as usize] |= self.on_plate[gone as usize];
     }
+}
+
+/// How far round a piece the check looks for what it rests on, cells.
+const RESTS_CELLS: isize = 3;
+
+/// How far from an island's first point the piece it starts may lie in
+/// the scan's layer, cells.
+const START_CELLS: isize = 5;
+
+/// The label in `labels` nearest `p` within `reach` cells (by distance
+/// from cell centre to `p`), if any: a tip on an underside is given to
+/// the piece it touches, not to a neighbour that happens to come first.
+fn nearest_label(
+    labels: &[u32],
+    w: usize,
+    h: usize,
+    g: &crate::layers::Grid,
+    p: Vec3,
+    reach: isize,
+) -> Option<u32> {
+    let ci = ((p.x - g.x0) / g.cell).floor() as isize;
+    let cj = ((p.y - g.y0) / g.cell).floor() as isize;
+    let mut best: Option<(f64, u32)> = None;
+    for y in (cj - reach).max(0)..=(cj + reach).min(h as isize - 1) {
+        for x in (ci - reach).max(0)..=(ci + reach).min(w as isize - 1) {
+            let id = labels[y as usize * w + x as usize];
+            if id == u32::MAX {
+                continue;
+            }
+            let dx = g.x0 + (x as f64 + 0.5) * g.cell - p.x;
+            let dy = g.y0 + (y as f64 + 0.5) * g.cell - p.y;
+            let d = dx * dx + dy * dy;
+            if best.is_none_or(|b| d < b.0) {
+                best = Some((d, id));
+            }
+        }
+    }
+    best.map(|b| b.1)
 }
 
 /// Label the 4-connected pieces of `layer` in `out`, whose other cells
@@ -528,6 +566,8 @@ pub(crate) fn bending_share_at(n: Vec3, settings: &rs_scene::SupportSettings) ->
 /// it.
 fn peel(
     model: &Mesh,
+    bvh: &Bvh,
+    islands: &[IslandStart],
     holding: &[&ParametricSupport],
     holds: &dyn Fn(&ParametricSupport) -> f64,
     opts: &QualityOptions,
@@ -546,7 +586,10 @@ fn peel(
         .iter()
         .map(|s| {
             let p = Vec3::new(s.tip[0], s.tip[1], s.tip[2]);
-            (stack.layer_at(p.z), p, holds(s))
+            // From the first slice at or above the contact, or one just
+            // under it: a contact a hair above a slice touches the piece
+            // that slice starts.
+            (stack.layer_at(p.z - stack.z_step / 4.0), p, holds(s))
         })
         .collect();
     tips.sort_by_key(|t| t.0);
@@ -559,6 +602,10 @@ fn peel(
 
     // Pieces already said to be unheld (their roots then).
     let mut unheld_roots: Vec<u32> = Vec::new();
+    // Island starts in this layer with the new piece each starts.
+    let mut started: Vec<(Vec3, u32)> = Vec::new();
+    // Pieces resting on solid too thin for the grid: held.
+    let mut resting: Vec<u32> = Vec::new();
     let mut pieces = Pieces {
         parent: Vec::new(),
         holds_n: Vec::new(),
@@ -625,27 +672,103 @@ fn peel(
             for &(id, b) in &joins {
                 pieces.join(first + id, below_first + b);
             }
+            // A piece touching nothing in the layer below where the island
+            // finder, slicing exactly at the printer's layers, finds no
+            // island (a bit of a thin edge the grid breaks off, or an
+            // underside joined to the rest in the layer between these) is
+            // part of what it rests on: joined to the nearest piece below.
+            started.clear();
+            if k > 0 {
+                let mut born = vec![true; n];
+                for &(id, _) in &joins {
+                    born[id as usize] = false;
+                }
+                if born.iter().any(|&b| b) {
+                    let below = &grids[grid_of(k - 1)].0;
+                    let (lo, hi) = (stack.zs[k - 1], stack.zs[k] + stack.z_step / 4.0);
+                    let starts: Vec<Vec3> = islands
+                        .iter()
+                        .map(|i| i.tip.point)
+                        .filter(|p| p.z > lo && p.z <= hi)
+                        .collect();
+                    // A new piece with an island's first point next to it is
+                    // that island.
+                    let mut far_starts = Vec::new();
+                    for &p in &starts {
+                        match nearest_label(here, w, h, g, p, 1) {
+                            Some(id) => born[id as usize] = false,
+                            None => far_starts.push(p),
+                        }
+                    }
+                    for c in stack.filled[k].ones() {
+                        let id = here[c] as usize;
+                        if !born[id] {
+                            continue;
+                        }
+                        let (i, j) = (c % w, c / w);
+                        let p = Vec3::new(
+                            g.x0 + (i as f64 + 0.5) * g.cell,
+                            g.y0 + (j as f64 + 0.5) * g.cell,
+                            0.0,
+                        );
+                        if let Some(b) = nearest_label(below, w, h, g, p, RESTS_CELLS) {
+                            pieces.join(first + id as u32, below_first + b);
+                            born[id] = false;
+                        }
+                    }
+                    // One resting on nothing, with an island's first point
+                    // further off (the island's thin lowest bit fills no
+                    // cell): that island, held by its tip.
+                    let unmatched: Vec<u32> = here
+                        .iter()
+                        .map(|&id| {
+                            if id != u32::MAX && born[id as usize] {
+                                id
+                            } else {
+                                u32::MAX
+                            }
+                        })
+                        .collect();
+                    for p in far_starts {
+                        if let Some(id) = nearest_label(&unmatched, w, h, g, p, START_CELLS) {
+                            started.push((p, first + id));
+                            born[id as usize] = false;
+                        }
+                    }
+                    // Still alone: an island only if slicing this layer
+                    // exactly says so (else it rests on solid too thin
+                    // for the grid, held as the printed layers are).
+                    if born.iter().any(|&b| b) {
+                        let exact = stack.islands(k, model, bvh);
+                        let mut island = vec![false; n];
+                        for st in &exact {
+                            if let Some(id) = nearest_label(here, w, h, g, st.tip.point, 1) {
+                                island[id as usize] = true;
+                            }
+                        }
+                        for id in (0..n).filter(|&id| born[id] && !island[id]) {
+                            resting.push(first + id as u32);
+                        }
+                    }
+                }
+            }
             below_first = first;
             while next_tip < tips.len() && tips[next_tip].0 <= k {
                 pending.push(tips[next_tip]);
                 next_tip += 1;
             }
             pending.retain(|&(layer, p, holds)| {
-                let ci = ((p.x - g.x0) / g.cell).floor() as isize;
-                let cj = ((p.y - g.y0) / g.cell).floor() as isize;
-                let mut found = None;
-                'search: for r in 0..=reach {
-                    for y in (cj - r).max(0)..=(cj + r).min(h as isize - 1) {
-                        for x in (ci - r).max(0)..=(ci + r).min(w as isize - 1) {
-                            let id = here[y as usize * w + x as usize];
-                            if id != u32::MAX {
-                                found = Some(first + id);
-                                break 'search;
-                            }
-                        }
-                    }
+                if let Some(&(_, id)) = started.iter().find(|s| (s.0 - p).length() < 0.1) {
+                    let r = pieces.root(id);
+                    pieces.holds_n[r as usize] += holds;
+                    pieces.tips[r as usize] += 1;
+                    return false;
                 }
-                match found {
+                // Within a cell of the contact, the piece it touches;
+                // further only once its own has had its layers to show up
+                // (a neighbour below the underside is not it).
+                let r = if k + 1 >= layer + 4 { reach } else { 1 };
+                match nearest_label(here, w, h, g, p, r).map(|id| first + id) {
                     Some(id) => {
                         let r = pieces.root(id);
                         pieces.holds_n[r as usize] += holds;
@@ -697,6 +820,9 @@ fn peel(
                     g.y0 + (sj as f64 / n_cells + 0.5) * g.cell,
                     stack.zs[k],
                 ];
+                if holds <= 0.0 && resting.iter().any(|&p| pieces.root(p) == r) {
+                    continue;
+                }
                 if holds <= 0.0 {
                     // No tip holds it: no share of anything, a fault of
                     // its own, said once per piece.
