@@ -174,6 +174,8 @@ pub struct Quality {
     /// summed area, mm² (specks aside).
     pub islands_left: usize,
     pub islands_left_mm2: f64,
+    /// Those regions: where each starts.
+    pub islands_left_at: Vec<Island>,
     /// Specks printing in mid-air: regions under [`SPECK_MM2`], too small
     /// to weigh on anything (PrusaSlicer leaves them unsupported).
     pub specks_left: usize,
@@ -194,6 +196,8 @@ pub struct Quality {
     /// Where tips carry the most load for their contact area (of the
     /// pieces some tip holds; a finite ratio).
     pub worst_tip_load: TipLoad,
+    /// The contact points of the tips holding that piece.
+    pub worst_held_by: Vec<[f64; 3]>,
     /// Pieces no tip holds, lowest first, each once.
     pub unheld: Vec<Unheld>,
     /// Layers (of the peel scan, [`QualityOptions::peel_layer_mm`] apart)
@@ -273,6 +277,7 @@ pub(crate) fn measure(
         q.specks_left = specks.len();
         q.islands_left = left.len();
         q.islands_left_mm2 = left.iter().map(|i| i.area_mm2).sum();
+        q.islands_left_at = left.iter().map(|i| **i).collect();
     }
 
     coverage(model, bvh, &holding, opts, islands, overhangs, &mut q);
@@ -600,6 +605,8 @@ fn peel(
     // Tips not yet found in a piece: tried for a few layers above their
     // own, as the contact is on the underside.
     let mut pending: Vec<(usize, Vec3, f64)> = Vec::new();
+    // Tips that found their piece: contact point and that piece.
+    let mut attached: Vec<(Vec3, u32)> = Vec::new();
     let reach = 2isize;
     let on_plate = model.bounds().min.z <= PlateContact::ON_PLATE_MM;
 
@@ -770,6 +777,7 @@ fn peel(
                     let r = pieces.root(id);
                     pieces.holds_n[r as usize] += holds;
                     pieces.tips[r as usize] += 1;
+                    attached.push((p, id));
                     return false;
                 }
                 // Within a cell of the contact, the piece it touches;
@@ -781,6 +789,7 @@ fn peel(
                         let r = pieces.root(id);
                         pieces.holds_n[r as usize] += holds;
                         pieces.tips[r as usize] += 1;
+                        attached.push((p, id));
                         false
                     }
                     None => k < layer + 4 || open_starts.iter().any(|s| (*s - p).length() < 0.1),
@@ -864,6 +873,11 @@ fn peel(
                         tips: pieces.tips[r as usize],
                         at: centre,
                     };
+                    q.worst_held_by = attached
+                        .iter()
+                        .filter(|t| pieces.root(t.1) == r)
+                        .map(|t| [t.0.x, t.0.y, t.0.z])
+                        .collect();
                 }
             }
             q.overloaded_layers += usize::from(overloaded);

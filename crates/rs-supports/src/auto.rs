@@ -26,14 +26,16 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rayon::prelude::*;
-use rs_mesh::{Bvh, Mesh};
+use rs_mesh::{Bvh, Mesh, Vec3};
 use rs_scene::{ParametricSupport, SupportSettings};
 
 use crate::BuildOptions;
 use crate::branch::{ParentingOptions, auto_parent};
 use crate::budget::LoadBudget;
-use crate::layers::{Candidate, IslandStart, LayerStack, SpatialHash, sort_low_first, surface_at};
-use crate::place::place_tip;
+use crate::layers::{
+    Candidate, IslandStart, LayerStack, SpatialHash, normal_of, sort_low_first, surface_at,
+};
+use crate::place::{place_tip, support_fits, tip_settings};
 use crate::preset::SupportPreset;
 use crate::quality::{Quality, QualityOptions, TWO_TIPS_HOLD_MM, one_tip_holds_mm};
 
@@ -440,16 +442,204 @@ pub fn auto_supports_checked(
         model,
         bvh,
         among,
-        object_id,
+        object_id.clone(),
         opts,
         progress,
         cancel,
         Some(&mut found),
     );
-    let r = r?;
+    let mut r = r?;
     let (islands, overhangs) = found.unwrap_or_default();
-    let q = crate::quality::measure(model, bvh, &r.supports, build, check, &islands, &overhangs);
+    let mut q =
+        crate::quality::measure(model, bvh, &r.supports, build, check, &islands, &overhangs);
+    // Whatever the check still finds unheld gets a tip of its own, and is
+    // measured again: the placement and the check see the model on
+    // different grids, so a narrow island or a thin underside can fall
+    // between them.
+    let (room, room_bvh) = among.unwrap_or((model, bvh));
+    let mut repaired = 0;
+    for _ in 0..REPAIR_ROUNDS {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(AutoSupportError::Cancelled);
+        }
+        let changed = repair(
+            model,
+            bvh,
+            room,
+            room_bvh,
+            &q,
+            &overhangs,
+            &mut r.supports,
+            opts,
+            &object_id,
+        );
+        if changed == 0 {
+            break;
+        }
+        repaired += changed;
+        q = crate::quality::measure(model, bvh, &r.supports, build, check, &islands, &overhangs);
+    }
+    if repaired > 0 {
+        r.notes.push(format!(
+            "{repaired} more or stronger tips where the check found a place held too little"
+        ));
+    }
     Ok((r, q))
+}
+
+/// Rounds of [`repair`] after automatic placement.
+const REPAIR_ROUNDS: usize = 3;
+
+/// How far below an overloaded layer [`repair`] looks for overhang places
+/// to hold it, mm.
+const OVERLOAD_BAND_MM: f64 = 3.0;
+
+/// Tips added to `placed` for what the check `q` found unheld: islands
+/// left in mid-air, places out of reach of a tip (their candidates among
+/// `overhangs`, or islands), pieces nothing holds (at the model's
+/// underside under their centre) and the piece whose tips are loaded most
+/// past what they hold. That piece gets tips at its overhang places in
+/// the [`OVERLOAD_BAND_MM`] below that layer, within twice the tip spacing
+/// of its centre and half the closest tip spacing from any tip (enough
+/// for the load); with none there, its own tips get the strongest
+/// preset's contact point, where it fits. Each new tip is placed as
+/// automatic tips are, else a mini across a thin gap. Returns how many
+/// tips were added or strengthened.
+#[allow(clippy::too_many_arguments)]
+fn repair(
+    model: &Mesh,
+    bvh: &Bvh,
+    room: &Mesh,
+    room_bvh: &Bvh,
+    q: &Quality,
+    overhangs: &[Candidate],
+    placed: &mut Vec<ParametricSupport>,
+    opts: &AutoSupportOptions,
+    object_id: &Option<String>,
+) -> usize {
+    let v = |p: [f64; 3]| Vec3::new(p[0], p[1], p[2]);
+    let mut wanted: Vec<Candidate> = Vec::new();
+    for i in &q.islands_left_at {
+        wanted.push(Candidate::on_surface(v(i.point), v(i.normal)));
+    }
+    for u in &q.uncovered {
+        let p = v(u.point);
+        let c = overhangs
+            .iter()
+            .find(|c| (c.point - p).length() < 1e-6)
+            .copied()
+            .unwrap_or_else(|| Candidate::on_surface(p, -Vec3::Z));
+        wanted.push(c);
+    }
+    let mut strengthened = 0;
+    let w = &q.worst_tip_load;
+    if q.overloaded_layers > 0 && w.ratio > 1.0 {
+        let at = v(w.at);
+        let mut tips = SpatialHash::new(opts.min_tip_spacing_mm.max(0.5));
+        for s in placed.iter().filter(|s| s.parent_tip_id.is_none()) {
+            tips.insert(v(s.tip));
+        }
+        let mut free: Vec<&Candidate> = overhangs
+            .iter()
+            .filter(|c| c.point.z <= at.z && c.point.z >= at.z - OVERLOAD_BAND_MM)
+            .filter(|c| {
+                Vec3::new(c.point.x - at.x, c.point.y - at.y, 0.0).length() <= 2.0 * opts.spacing_mm
+            })
+            .filter(|c| !tips.any_within(c.point, opts.min_tip_spacing_mm / 2.0))
+            .collect();
+        let flat = |c: &Candidate| Vec3::new(c.point.x - at.x, c.point.y - at.y, 0.0).length();
+        free.sort_by(|a, b| flat(a).total_cmp(&flat(b)));
+        // Each new tip holds about what one already there does.
+        let more = ((w.ratio - 1.0) * w.tips as f64).ceil() as usize + 1;
+        if free.is_empty() {
+            strengthened = strengthen(placed, &q.worst_held_by, bvh, opts.plate_mm);
+        }
+        let mut taken = SpatialHash::new(opts.min_tip_spacing_mm.max(0.5));
+        for c in free {
+            if wanted.len() >= more + q.islands_left_at.len() + q.uncovered.len() {
+                break;
+            }
+            if !taken.any_within(c.point, opts.min_tip_spacing_mm / 2.0) {
+                taken.insert(c.point);
+                wanted.push(*c);
+            }
+        }
+    }
+    for u in &q.unheld {
+        // The piece's underside under its centre: where a ray down from
+        // inside it leaves the model.
+        let p = v(u.at);
+        if let Some(hit) = bvh.ray_cast(p, -Vec3::Z, 1.0).filter(|h| !h.front_face) {
+            wanted.push(Candidate::on_surface(
+                hit.point,
+                normal_of(model, hit.triangle),
+            ));
+        }
+    }
+    let mut kept = SpatialHash::new(opts.min_tip_spacing_mm.max(0.5));
+    let island_settings = opts.island_settings.as_ref().unwrap_or(&opts.settings);
+    let mut out = Vec::new();
+    for c in wanted {
+        if kept.any_within(c.point, opts.min_tip_spacing_mm / 4.0) {
+            continue;
+        }
+        let s = place_tip(
+            c,
+            object_id.clone(),
+            island_settings,
+            room,
+            room_bvh,
+            opts.max_lean_deg,
+            opts.plate_mm,
+        )
+        .or_else(|| {
+            crate::place::gap_mini_at(c, object_id.clone(), island_settings, room, room_bvh)
+        });
+        if let Some(s) = s {
+            kept.insert(c.point);
+            out.push(s);
+        }
+    }
+    let added = out.len();
+    placed.extend(out);
+    added + strengthened
+}
+
+/// The tips of `placed` touching at `points` with the strongest preset's
+/// contact point (no wider than the tip), each kept only where the
+/// support still fits. Returns how many changed.
+fn strengthen(
+    placed: &mut [ParametricSupport],
+    points: &[[f64; 3]],
+    bvh: &Bvh,
+    plate_mm: Option<[f64; 2]>,
+) -> usize {
+    let strongest = tip_settings(&SupportPreset::Heavy.settings()).point_diameter;
+    let mut changed = 0;
+    for s in placed.iter_mut() {
+        if s.parent_tip_id.is_some() || !points.contains(&s.tip) {
+            continue;
+        }
+        let Some(settings) = s.settings.clone() else {
+            continue;
+        };
+        let mut tip = tip_settings(&settings);
+        let point = strongest.min(tip.diameter);
+        if point <= tip.point_diameter + 1e-6 {
+            continue;
+        }
+        tip.point_diameter = point;
+        let was = s.settings.replace(SupportSettings {
+            tip: Some(tip),
+            ..settings
+        });
+        if support_fits(s, bvh, plate_mm) {
+            changed += 1;
+        } else {
+            s.settings = was;
+        }
+    }
+    changed
 }
 
 /// Where the model needs support, as placement found it.
@@ -1185,10 +1375,14 @@ impl<'a> Exclusions<'a> {
         {
             return Some(Excluded::Cavity);
         }
+        // Solid off the surface, or just below it where a tip comes up
+        // from (a face of an inner shell that faces up, its normal tipped
+        // to 60°, can look clear along that normal).
         let mut hits = Vec::new();
-        room_bvh
-            .contains(c.point + c.normal * BURIED_PROBE_MM, &mut hits)
-            .then_some(Excluded::Buried)
+        let p = c.point;
+        (room_bvh.contains(p + c.normal * BURIED_PROBE_MM, &mut hits)
+            || room_bvh.contains(p - rs_mesh::Vec3::Z * BURIED_PROBE_MM, &mut hits))
+        .then_some(Excluded::Buried)
     }
 }
 
@@ -2189,6 +2383,89 @@ mod tests {
     /// An island 0.3 mm over a ledge, too close even for a mini of the
     /// usual length, gets a mini across the gap: without it the island
     /// would start on the vat film.
+    /// What the check still finds after placing gets a tip of its own,
+    /// and the tips of a piece pulled harder than they hold the strongest
+    /// contact point when no overhang place near it is free.
+    #[test]
+    fn repair_holds_what_the_check_found() {
+        let mut model = cuboid(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 10.0));
+        model.append(&cuboid(Vec3::new(6.0, 0.0, 6.0), Vec3::new(8.0, 2.0, 8.0)));
+        let bvh = Bvh::build(&model);
+        let opts = AutoSupportOptions::for_preset(SupportPreset::Medium);
+        let mut placed = Vec::new();
+        let island = crate::Island {
+            point: [7.0, 1.0, 6.0],
+            normal: [0.0, 0.0, -1.0],
+            layer_z: 6.0,
+            area_mm2: 4.0,
+        };
+        let q = Quality {
+            islands_left_at: vec![island],
+            islands_left: 1,
+            ..Quality::default()
+        };
+        let n = repair(
+            &model,
+            &bvh,
+            &model,
+            &bvh,
+            &q,
+            &[],
+            &mut placed,
+            &opts,
+            &None,
+        );
+        assert_eq!((n, placed.len()), (1, 1));
+        assert_eq!(placed[0].tip, [7.0, 1.0, 6.0]);
+        let before = tip_settings(placed[0].settings.as_ref().unwrap()).point_diameter;
+        let q = Quality {
+            overloaded_layers: 1,
+            worst_tip_load: crate::TipLoad {
+                ratio: 2.0,
+                force_n: 1.0,
+                tips: 1,
+                at: [7.0, 1.0, 7.0],
+            },
+            worst_held_by: vec![[7.0, 1.0, 6.0]],
+            ..Quality::default()
+        };
+        let n = repair(
+            &model,
+            &bvh,
+            &model,
+            &bvh,
+            &q,
+            &[],
+            &mut placed,
+            &opts,
+            &None,
+        );
+        let after = tip_settings(placed[0].settings.as_ref().unwrap()).point_diameter;
+        assert_eq!((n, placed.len()), (1, 1));
+        assert!(after > before, "{before} -> {after}");
+        assert!(support_fits(&placed[0], &bvh, None));
+    }
+
+    /// Where two shells overlap, the top of the lower one lies inside the
+    /// upper one: a place there is buried even when its tipped normal
+    /// points out of the model.
+    #[test]
+    fn a_place_on_a_face_inside_an_upper_shell_is_buried() {
+        let mut model = cuboid(Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 10.0, 10.0));
+        model.append(&cuboid(
+            Vec3::new(0.0, 0.0, 5.0),
+            Vec3::new(10.0, 10.0, 15.0),
+        ));
+        let bvh = Bvh::build(&model);
+        let opts = AutoSupportOptions::for_preset(SupportPreset::Medium);
+        let ex = Exclusions::new(&model, &bvh, &opts);
+        let c = Candidate::on_surface(Vec3::new(9.98, 5.0, 10.0), Vec3::new(1.0, 0.0, 0.0));
+        assert_eq!(ex.check(&bvh, &c), Some(Excluded::Buried));
+        // An underside in the open is not.
+        let c = Candidate::on_surface(Vec3::new(5.0, 5.0, 0.0), -Vec3::Z);
+        assert_eq!(ex.check(&bvh, &c), None);
+    }
+
     #[test]
     fn island_just_above_the_model_gets_a_mini_across_the_gap() {
         let mut model = cuboid(Vec3::new(-5.0, -5.0, 0.0), Vec3::new(10.0, 10.0, 4.0));
