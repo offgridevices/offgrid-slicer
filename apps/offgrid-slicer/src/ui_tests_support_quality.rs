@@ -443,3 +443,90 @@ fn copy_for_ai_lists_every_problem_and_the_tools() {
         assert!(words.iter().any(|t| t == "Copied"), "{words:?}");
     }
 }
+
+/// The lowest point of model `id` on the plate, mm.
+fn bottom(h: &Harness, id: u64) -> f64 {
+    let o = h.app.scene.object(id).expect("the model");
+    o.world_mesh().bounds().min.z
+}
+
+/// A cube turned by hand and dropped onto the plate rests on one corner,
+/// its undersides too low for any tip: automatic supports lift it to the
+/// support height first, and one undo takes back lift and supports alike.
+#[test]
+fn automatic_supports_lift_a_part_resting_tilted_on_the_plate() {
+    let mut h = Harness::new();
+    let cube = rs_mesh::cuboid(
+        rs_mesh::Vec3::new(-10.0, -10.0, -10.0),
+        rs_mesh::Vec3::new(10.0, 10.0, 10.0),
+    );
+    let id = h.app.add_mesh("Cube", cube, None);
+    h.app.clear_selection();
+    h.app.click_select(id, false);
+    h.step(Vec::new());
+    h.agent_ok(
+        "set_model_placement",
+        serde_json::json!({"id": id, "rotation": [35.0, 30.0, 0.0], "position": [0.0, 0.0, 0.0]}),
+    );
+    h.settle();
+    assert!(
+        bottom(&h, id).abs() < 1e-6,
+        "on the plate: {}",
+        bottom(&h, id)
+    );
+    auto(&mut h);
+    let lift = h.app.orient.lift_mm;
+    assert!(
+        (bottom(&h, id) - lift).abs() < 1e-6,
+        "{} vs {lift}",
+        bottom(&h, id)
+    );
+    assert!(!h.app.scene.supports.is_empty());
+    let notes = h.app.supports.auto_notes.other.join("\n");
+    assert!(
+        notes.contains("Cube: lifted 5.0 mm off the plate"),
+        "{notes}"
+    );
+    h.key(Modifiers::COMMAND, Key::Z);
+    h.settle();
+    assert!(
+        bottom(&h, id).abs() < 1e-6,
+        "back on the plate: {}",
+        bottom(&h, id)
+    );
+    assert!(h.app.scene.supports.is_empty(), "and its supports gone");
+}
+
+/// A part standing flat on the plate prints on its base: automatic
+/// supports leave it where it is.
+#[test]
+fn automatic_supports_leave_a_flat_based_part_on_the_plate() {
+    let mut h = Harness::new();
+    // A block with a ledge 1 mm over the plate: low, but standing flat.
+    let mut m = rs_mesh::cuboid(
+        rs_mesh::Vec3::new(0.0, 0.0, 0.0),
+        rs_mesh::Vec3::new(10.0, 10.0, 10.0),
+    );
+    m.append(&rs_mesh::cuboid(
+        rs_mesh::Vec3::new(10.0, 0.0, 1.0),
+        rs_mesh::Vec3::new(16.0, 10.0, 3.0),
+    ));
+    let id = h.app.add_mesh("Block", m, None);
+    h.app.clear_selection();
+    h.app.click_select(id, false);
+    h.step(Vec::new());
+    h.agent_ok(
+        "set_model_placement",
+        serde_json::json!({"id": id, "position": [0.0, 0.0, 0.0]}),
+    );
+    h.settle();
+    assert!(bottom(&h, id).abs() < 1e-6);
+    auto(&mut h);
+    assert!(
+        bottom(&h, id).abs() < 1e-6,
+        "still on the plate: {}",
+        bottom(&h, id)
+    );
+    let notes = h.app.supports.auto_notes.other.join("\n");
+    assert!(!notes.contains("lifted"), "{notes}");
+}

@@ -61,6 +61,10 @@ pub struct QualityOptions {
     /// (the app's check after placing supports), which leaves
     /// [`Quality::islands_left`], `specks_left` and `resin_mm3` at 0.
     pub islands: bool,
+    /// After automatic placement ([`crate::auto_supports_checked`]), give
+    /// whatever this check still finds unheld a tip of its own. Off where
+    /// the check compares layouts as placed (scoring orientations).
+    pub repair: bool,
 }
 
 impl Default for QualityOptions {
@@ -80,6 +84,7 @@ impl QualityOptions {
             peel_layer_mm: 0.1,
             peel_cell_mm: 0.2,
             islands: true,
+            repair: true,
         }
     }
 }

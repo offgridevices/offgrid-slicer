@@ -2041,6 +2041,36 @@ fn place_auto(app: &mut App, ctx: &egui::Context, objects: &[u64], follow_up: bo
     }
     let check = crate::support_check::options(app);
     let build = crate::support_check::build_options(app);
+    // Resting on the plate with undersides too low for any tip: lifted to
+    // the support height first, in the same undo step as its supports.
+    let mut lifted = Vec::new();
+    for &id in objects {
+        let Some(o) = app
+            .scene
+            .object(id)
+            .filter(|o| o.visible && o.kind == ObjectKind::Model)
+        else {
+            continue;
+        };
+        let (mesh, name) = (o.world_mesh(), o.name.clone());
+        if !rs_supports::wants_lift(&mesh, &check.auto) {
+            continue;
+        }
+        let Some(mut p) = app.placements.get(&id).copied() else {
+            continue;
+        };
+        if lifted.is_empty() && !follow_up {
+            app.checkpoint();
+        }
+        let up = app.orient.lift_mm - mesh.bounds().min.z;
+        p.pos[2] += up;
+        app.placements.insert(id, p);
+        app.apply_placement(id);
+        // Its supports are about to be placed afresh anyway.
+        app.supports.redo_auto.remove(&id);
+        lifted.push((name, up));
+    }
+    let follow_up = follow_up || !lifted.is_empty();
     let interior = app.supports.auto.interior;
     let keep = app.supports.keep_hand_placed;
     // Where supports may go, as the settings and the paint say now.
@@ -2104,6 +2134,9 @@ fn place_auto(app: &mut App, ctx: &egui::Context, objects: &[u64], follow_up: bo
         let t0 = Instant::now();
         let mut placed = Vec::new();
         let mut notes = AutoNotes::default();
+        notes.other.extend(lifted.iter().map(|(name, up)| {
+            format!("{name}: lifted {up:.1} mm off the plate, so supports fit under it")
+        }));
         for (k, (id, name, transform, mesh, held, holes)) in work.into_iter().enumerate() {
             let bvh = Bvh::build(&mesh);
             let mut check = check.clone();

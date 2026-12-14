@@ -48,8 +48,8 @@ mod trace;
 
 pub use auto::{
     AutoSupportError, AutoSupportOptions, AutoSupportResult, FLAT_SHARE, LoadSizing,
-    SecondaryOptions, SecondarySize, SteadyingOptions, auto_supports, auto_supports_among,
-    auto_supports_checked, steadying_settings,
+    STANDS_FLAT_SHARE, SecondaryOptions, SecondarySize, SteadyingOptions, TOO_LOW_MM2,
+    auto_supports, auto_supports_among, auto_supports_checked, steadying_settings, wants_lift,
 };
 pub use bracing::{BraceDiagonals, BracePattern, BracingOptions, brace_supports};
 pub use branch::{ParentingOptions, ParentingReport, assign_ids, auto_parent, support_on_support};
