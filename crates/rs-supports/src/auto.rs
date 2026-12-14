@@ -121,6 +121,18 @@ pub struct AutoSupportOptions {
     /// Drain holes and other openings, as cylinders (one end, the other,
     /// radius; world mm): no tip goes in one, where it would plug it.
     pub keep_out: Vec<([f64; 3], [f64; 3], f64)>,
+    /// How well the resin holds on its supports, as a share of what a
+    /// standard resin's tip contact holds ([`crate::quality::TIP_MPA`]):
+    /// the strength rule here and the support check both count each tip
+    /// as holding this much more (1: a standard resin).
+    pub tip_hold: f64,
+    /// Rate every tip by how much the model needs it (0–1, kept in
+    /// [`ParametricSupport::need`]) and drop those needed less than this,
+    /// as far as the support check still passes as well as with every tip
+    /// (see [`crate::Thinning`]); used by [`auto_supports_checked`] (plain
+    /// [`auto_supports`] rates the tips but drops none). `Some(0.0)` rates
+    /// and keeps every tip; `None` (the default) does neither.
+    pub keep_needed_above: Option<f64>,
 }
 
 /// How far apart tips stand under large flat roofs, as a share of the
@@ -171,6 +183,8 @@ impl AutoSupportOptions {
             held_tips: Vec::new(),
             support_cavities: false,
             keep_out: Vec::new(),
+            tip_hold: 1.0,
+            keep_needed_above: None,
         }
     }
 }
@@ -365,6 +379,9 @@ pub struct AutoSupportResult {
     pub left_out: Vec<String>,
     /// How the rest was placed.
     pub notes: Vec<String>,
+    /// With [`AutoSupportOptions::keep_needed_above`]: the tips dropped
+    /// and kept below it.
+    pub thinning: Option<crate::Thinning>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -452,6 +469,8 @@ pub fn auto_supports_checked(
     let (islands, overhangs) = found.unwrap_or_default();
     let mut q =
         crate::quality::measure(model, bvh, &r.supports, build, check, &islands, &overhangs);
+    let rated = opts.keep_needed_above.is_some();
+    let placed = r.supports.len();
     // Whatever the check still finds unheld gets a tip of its own, and is
     // measured again: the placement and the check see the model on
     // different grids, so a narrow island or a thin underside can fall
@@ -479,6 +498,31 @@ pub fn auto_supports_checked(
         }
         repaired += changed;
         q = crate::quality::measure(model, bvh, &r.supports, build, check, &islands, &overhangs);
+    }
+    if rated {
+        // Tips the check asked for are needed.
+        for s in &mut r.supports[placed..] {
+            s.need = Some(1.0);
+        }
+    }
+    // With fewer tips the check still finds a fault: every tip, as the
+    // support check judged the full layout, so dropping never spoils a
+    // print that would have held.
+    if let Some(t) = r.thinning.clone().filter(|t| t.dropped > 0 && !q.sound()) {
+        let mut full = check.clone();
+        full.auto.keep_needed_above = Some(0.0);
+        let (mut again, q_again) =
+            auto_supports_checked(model, bvh, among, object_id, &full, build, progress, cancel)?;
+        again.thinning = Some(crate::Thinning {
+            dropped: 0,
+            kept_for_strength: t.dropped + t.kept_for_strength,
+            why_kept: vec![crate::thin::Shortfall::CheckFailed],
+            ..t
+        });
+        again
+            .notes
+            .push("Every tip kept: with fewer, the support check found a problem".into());
+        return Ok((again, q_again));
     }
     if repaired > 0 {
         r.notes.push(format!(
@@ -668,8 +712,13 @@ fn place(
     if stop() {
         return Err(AutoSupportError::Cancelled);
     }
+    // Tips are dropped only where the check runs after placement.
+    let thinning_allowed = keep.is_some();
+    // Where the model needs support, as the support check sees it.
+    let found: Option<Needs> = (keep.is_some() || opts.keep_needed_above.is_some())
+        .then(|| (islands.clone(), overhangs.clone()));
     if let Some(keep) = keep {
-        *keep = Some((islands.clone(), overhangs.clone()));
+        *keep = found.clone();
     }
     // Near the plate, where the model already stands on it close by, a
     // support would be a stub shorter than its own tip.
@@ -853,7 +902,7 @@ fn place(
             let contact = std::f64::consts::PI * d * d / 4.0;
             [
                 budget.tip_mm2 / bend,
-                crate::quality::TIP_MPA * contact / bend / peel,
+                crate::quality::TIP_MPA * opts.tip_hold * contact / bend / peel,
             ]
         };
         let fixed: Vec<(rs_mesh::Vec3, crate::budget::Load)> = chosen
@@ -1041,8 +1090,10 @@ fn place(
         .sizing
         .as_ref()
         .is_some_and(|z| z.overhang_mm3.is_some());
+    let mut island_tips = Vec::new();
     for (s, kind, class) in built.into_iter().flatten() {
         result.islands += usize::from(kind == Kind::Island);
+        island_tips.push(kind == Kind::Island);
         let sized = match kind {
             Kind::Island | Kind::Secondary => {
                 opts.sizing.is_some() && (all_sized || opts.island_settings.is_none())
@@ -1062,6 +1113,35 @@ fn place(
         } else {
             format!("Island tips sized by the island: {l} small, {m} medium, {h} large")
         });
+    }
+    // Rated, and the tips needed least dropped, before they are joined
+    // into trees and braced.
+    if let Some((found_islands, found_overhangs)) =
+        found.as_ref().filter(|_| opts.keep_needed_above.is_some())
+    {
+        if stop() {
+            return Err(AutoSupportError::Cancelled);
+        }
+        let mut dropped_ok = opts.clone();
+        if !thinning_allowed {
+            dropped_ok.keep_needed_above = Some(0.0);
+        }
+        result.thinning = crate::thin::thin(
+            model,
+            bvh,
+            &mut result.supports,
+            &island_tips,
+            &dropped_ok,
+            found_islands,
+            found_overhangs,
+        );
+        if let Some(t) = result.thinning.as_ref().filter(|t| t.dropped > 0) {
+            result.notes.push(format!(
+                "{} tips needed less than {:.0} % left out",
+                t.dropped,
+                t.above * 100.0
+            ));
+        }
     }
     // The grid is fixed to the model: the middle of its footprint.
     let origin = {

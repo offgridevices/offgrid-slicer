@@ -2742,3 +2742,24 @@ Waiting for the printer to answer.	Warte auf die Antwort des Druckers.
 {} h {} m	{} Std. {} Min.
 {} m	{} Min.
 {} of {}	{} von {}
+Change how the resin holds on supports	Ändern, wie das Harz an Stützen hält
+Colour supports by need	Stützen nach Bedarf einfärben
+Every automatic tip is rated by how much the model needs it. Raise this to leave out the tips needed less: fewer supports and marks. Islands, spots with no other tip close enough and tips the part needs to hold on always stay, and the support check must still pass. 0 % keeps every tip	Jede automatische Spitze wird danach bewertet, wie sehr das Modell sie braucht. Erhöhen, um weniger gebrauchte Spitzen wegzulassen: weniger Stützen und Abdrücke. Inseln, Stellen ohne andere Spitze in der Nähe und Spitzen, die das Teil zum Halten braucht, bleiben immer, und die Stützenprüfung muss weiter bestehen. 0 % behält jede Spitze
+Flexible	Flexibel
+How well this resin holds on its supports. Tough resins bend rather than snap, so each tip counts as holding more and fewer can do; flexible ones hold less. Kept with the resin profile	Wie gut dieses Harz an seinen Stützen hält. Zähe Harze biegen sich, statt zu brechen, daher hält jede Spitze mehr und weniger reichen; flexible halten weniger. Wird im Harzprofil gespeichert
+Keep tips needed above	Spitzen behalten, gebraucht über
+Kept {} more so the rest still hold: without them {}	{} weitere behalten, damit der Rest hält: ohne sie {}
+Kept {} needed less: each is the closest tip to a spot that needs one	{} weniger gebrauchte behalten: jede ist die nächste Spitze zu einer Stelle, die eine braucht
+Left out {} tips needed less than {} %	{} Spitzen weggelassen, gebraucht unter {} %
+Needed little	Wenig gebraucht
+Needed most	Am meisten gebraucht
+Resin holds on supports	Harz hält an Stützen
+Standard	Standard
+Tough	Zäh
+a part would have nothing holding it	ein Teil hätte nichts, das es hält
+a part would pull harder than its tips hold	ein Teil würde stärker ziehen, als seine Spitzen halten
+a spot that needs a tip would have none close enough	eine Stelle, die eine Spitze braucht, hätte keine nah genug
+an island would be longer than its tips can hold	eine Insel wäre länger, als ihre Spitzen halten können
+the support check found a problem	die Stützenprüfung hat ein Problem gefunden
+the tips left would carry more of the film's pull than this setting allows	die übrigen Spitzen trügen mehr vom Zug der Folie, als diese Einstellung erlaubt
+Kept every tip: with fewer, the support check found a problem	Alle Spitzen behalten: mit weniger hat die Stützenprüfung ein Problem gefunden

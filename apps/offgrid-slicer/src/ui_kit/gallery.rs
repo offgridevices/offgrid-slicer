@@ -209,6 +209,7 @@ fn draw(ui: &mut egui::Ui) {
         });
         theme::progress(ui, egui::ProgressBar::new(0.4).text("Slicing 40%"));
         theme::step_dots(ui, 1, 4);
+        super::NeedScale::show(ui);
         theme::card(ui, |ui| {
             ui.label(Text::eyebrow("Tip"));
             ui.label(Text::title("Elegoo Saturn 4 Ultra"));

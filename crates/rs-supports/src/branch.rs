@@ -453,6 +453,7 @@ pub fn auto_parent(
         b.id = s.id.clone();
         b.kind = s.kind;
         b.extra = s.extra.clone();
+        b.need = s.need;
         supports[c] = b;
         report.branched += 1;
     }

@@ -44,6 +44,7 @@ mod route;
 pub mod samples;
 mod shape;
 mod stack;
+mod thin;
 mod trace;
 
 pub use auto::{
@@ -81,3 +82,4 @@ pub use raft::{RaftError, RaftInput, RaftShape, build_raft};
 pub use relocate::nearest_base_with_room;
 pub use route::{Route, RouteConfig, RouteRefusal, Routed, lean_limited, route_support};
 pub use stack::{SAME_PLACE_MM, Stack, same_place, stacked_on};
+pub use thin::{Shortfall, Thinning};

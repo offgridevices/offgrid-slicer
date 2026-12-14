@@ -2742,3 +2742,24 @@ Waiting for the printer to answer.	Aguardando a resposta da impressora.
 {} h {} m	{} h {} min
 {} m	{} min
 {} of {}	{} de {}
+Change how the resin holds on supports	Mudar como a resina se segura nos suportes
+Colour supports by need	Colorir suportes pela necessidade
+Every automatic tip is rated by how much the model needs it. Raise this to leave out the tips needed less: fewer supports and marks. Islands, spots with no other tip close enough and tips the part needs to hold on always stay, and the support check must still pass. 0 % keeps every tip	Cada ponta automática é avaliada pelo quanto o modelo precisa dela. Aumente para deixar de fora as pontas menos necessárias: menos suportes e marcas. Ilhas, pontos sem outra ponta perto o suficiente e pontas de que a peça precisa para se segurar ficam sempre, e a verificação de suportes ainda tem de passar. 0 % mantém todas as pontas
+Flexible	Flexível
+How well this resin holds on its supports. Tough resins bend rather than snap, so each tip counts as holding more and fewer can do; flexible ones hold less. Kept with the resin profile	O quanto esta resina se segura nos seus suportes. Resinas tenazes dobram em vez de partir, então cada ponta segura mais e bastam menos; as flexíveis seguram menos. Guardado no perfil da resina
+Keep tips needed above	Manter pontas necessárias acima de
+Kept {} more so the rest still hold: without them {}	Mantidas mais {} para que o resto aguente: sem elas {}
+Kept {} needed less: each is the closest tip to a spot that needs one	Mantidas {} menos necessárias: cada uma é a ponta mais próxima de um ponto que precisa de uma
+Left out {} tips needed less than {} %	Deixadas de fora {} pontas necessárias abaixo de {} %
+Needed little	Pouco necessária
+Needed most	Muito necessária
+Resin holds on supports	A resina segura-se nos suportes
+Standard	Padrão
+Tough	Tenaz
+a part would have nothing holding it	uma peça não teria nada a segurá-la
+a part would pull harder than its tips hold	uma peça puxaria mais do que as suas pontas seguram
+a spot that needs a tip would have none close enough	um ponto que precisa de uma ponta não teria nenhuma perto o suficiente
+an island would be longer than its tips can hold	uma ilha seria mais longa do que as suas pontas conseguem segurar
+the support check found a problem	a verificação de suportes encontrou um problema
+the tips left would carry more of the film's pull than this setting allows	as pontas restantes levariam mais da tração da película do que esta definição permite
+Kept every tip: with fewer, the support check found a problem	Mantidas todas as pontas: com menos, a verificação de suportes encontrou um problema

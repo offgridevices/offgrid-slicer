@@ -318,6 +318,7 @@ Cancel the download
 Cannot hollow: the object's transform is degenerate
 Centre
 Change another normal-layer setting from this height up
+Change how the resin holds on supports
 Change printer or resin
 Change settings from this layer up
 Change the Prepare settings
@@ -433,6 +434,7 @@ Cmd+Q
 Cmd+V
 Cmd+X
 Colour
+Colour supports by need
 Combine into {}
 Comment
 Compensate supports
@@ -670,6 +672,7 @@ Even
 Even out a screen that lights some areas more than others, from the readings below.
 Evens out the light of the screen: measure each area with a UV meter (first row = top of the layer image) and enter the readings. Brighter areas are dimmed to match the dimmest. Save the printer to keep them.
 Every area gets the reading of the area being measured
+Every automatic tip is rated by how much the model needs it. Raise this to leave out the tips needed less: fewer supports and marks. Islands, spots with no other tip close enough and tips the part needs to hold on always stay, and the support check must still pass. 0 % keeps every tip
 Every model in the batch is scaled by this much.
 Every model is repaired with these settings as it is opened, before you see it.
 Every model is turned by this much about each axis, in degrees.
@@ -770,6 +773,7 @@ Fix the settings marked in red first
 Fix the {} in Print settings: {}
 FlashForge SVGX
 Flat view, no perspective: click for perspective
+Flexible
 Folder
 Folder for print files
 Folder for the plates' print files
@@ -967,6 +971,7 @@ How thick the relief is where it is thinnest.
 How thick the ring's band is.
 How thick the support is. Thicker supports are stiffer and carry heavy parts; thinner ones use less resin. The support types use 1 mm (Light) to 3 mm (Heavy).
 How thick the wall of a hollowed model is. Thicker walls are stronger; thinner ones use less resin. Most prints are fine at 2 to 3 mm.
+How well this resin holds on its supports. Tough resins bend rather than snap, so each tip counts as holding more and fewer can do; flexible ones hold less. Kept with the resin profile
 How wide each drain hole is. A hollow model needs holes so the liquid resin inside can drain out and be washed out; wider drains faster.
 How wide the bars of a grid or web raft are. Wider bars hold better; narrower ones use less resin.
 How wide the brush paints.
@@ -1037,8 +1042,12 @@ Keep supports placed by hand
 Keep the library in iCloud Drive › {}: your other Macs see the same models
 Keep the model as it is and add another
 Keep the project
+Keep tips needed above
+Kept every tip: with fewer, the support check found a problem
 Kept in
 Kept in this app's settings file on this Mac.
+Kept {} more so the rest still hold: without them {}
+Kept {} needed less: each is the closest tip to a spot that needs one
 Keyboard shortcuts
 Keyboard shortcuts…
 Klipper
@@ -1077,6 +1086,7 @@ Leave them
 Leaves out any support that would start on the model, so none marks its surface; with Lean supports around the model, more of them reach the plate
 Leaves out models that stick out of the build area
 Left
+Left out {} tips needed less than {} %
 Left-right
 Letter height
 Level
@@ -1230,6 +1240,8 @@ NanoDLP
 NanoDLP layer images (zip)
 NanoDLP plate
 NanoDLP, Mango OS, Photonic3D, Nova3D, Creality Halot, MKS, older Elegoo Wi-Fi, OctoPrint and Klipper printers: sliced plates are sent in the chosen printer's file format.
+Needed little
+Needed most
 Network name
 Network printer API key
 Network printer IP address
@@ -1720,6 +1732,7 @@ Reset to recommended settings · {} to undo
 Reshape, branch, fill a line, make them a support type
 Resin
 Resin cost
+Resin holds on supports
 Resin name
 Resin profile
 Resin profile not loaded: {}
@@ -2022,6 +2035,7 @@ Square holes
 Stage
 Stage {}
 Stand short ones on taller neighbours among them (Option+Shift+P)
+Standard
 Standing on a model
 Stands on the selected support's shaft, or the nearest one (Option+click)
 Start
@@ -2296,6 +2310,7 @@ Top and bottom skin
 Top steps
 Top, bottom, front, back, left, right · zoom
 Total: {}
+Tough
 Transition layers
 Triangles
 Triangles now
@@ -2476,11 +2491,15 @@ Your profiles
 Your saved preset (Cmd+{})
 Your saved profile
 Z lift and retract
+a part would have nothing holding it
+a part would pull harder than its tips hold
 a plate's size from the middle
 a preset without a name
+a spot that needs a tip would have none close enough
 about {}
 about {} left
 after
+an island would be longer than its tips can hold
 and {} more
 and {} more selected: the buttons below act on all of them
 anti-aliasing x{}{}
@@ -2603,7 +2622,9 @@ the project file is damaged or incomplete
 the project has no file name
 the source folder could not be read: {}
 the source folder {} is not there
+the support check found a problem
 the text has no letters to raise
+the tips left would carry more of the film's pull than this setting allows
 the {} file is damaged
 there is no built-in {} {}
 there is no newer version to install

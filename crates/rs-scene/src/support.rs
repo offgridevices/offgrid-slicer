@@ -100,6 +100,12 @@ pub struct ParametricSupport {
     /// it, while one placed or changed by hand can be kept.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto: bool,
+    /// How much the model needs this tip, 0–1, as automatic placement
+    /// judged it with every tip in place (`None` for supports placed by
+    /// hand, braces and columns holding no tip of their own). See
+    /// `rs_supports::quality` for how it is worked out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub need: Option<f64>,
     /// Source fields not mapped above.
     #[serde(default)]
     pub extra: Map<String, Value>,
