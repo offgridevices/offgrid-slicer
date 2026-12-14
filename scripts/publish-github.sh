@@ -1,7 +1,7 @@
 #!/bin/sh
 # Publish the release in target/dist (from make release) on this
 # repository's GitHub Releases page, where the one-line installer and the
-# website get it. The build server runs this after each build of main.
+# website get it. The build server runs this at the end of each release run.
 #
 #   GH_TOKEN=... GITHUB_REPOSITORY=owner/repo sh scripts/publish-github.sh
 #   DRY_RUN=1 GITHUB_REPOSITORY=owner/repo sh scripts/publish-github.sh

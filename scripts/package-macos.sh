@@ -13,8 +13,8 @@
 #              OUT_DIR/version.txt                      <name>, for the build server
 #   CHIPS    universal (Apple silicon and Intel in one app), arm64 or x86_64
 #
-# <name> is the build's release name (CFBundleVersion: 0.1.0-57 for the
-# 57th build of main); the GitHub release is tagged v<name>. The zip's
+# <name> is the build's release name (CFBundleVersion: 0.1.0-57 for
+# release run 57); the GitHub release is tagged v<name>. The zip's
 # name has no version in it, so .../releases/latest/download/
 # OffGrid-Slicer-macos-universal.zip is always the newest.
 #

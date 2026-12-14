@@ -1,22 +1,27 @@
-# Every change merged into main becomes a new OffGrid Slicer release on
-# this repository's Releases page, where the one-line installer
+# Makes a new OffGrid Slicer release on this repository's Releases page,
+# when started by hand (Actions > Release main > Run workflow, on main) or
+# by pushing a version tag (git tag v0.2.0 && git push origin v0.2.0); not
+# on every merge, so the Windows build stays within Blacksmith's free
+# minutes. It's the page where the one-line installer
 # (offgridevices.com/slicer/install.sh and install.ps1) and the website get
 # it: built here for both kinds of Mac and for Windows, each checked by
 # installing it into a test folder, then published as one release (only
 # when both built, so releases/latest always has every download).
 # The Windows build runs on the same Blacksmith Windows machine as
-# windows.yml, and shares its build cache. In a private repository it runs only when started by hand,
-# and then builds and checks without publishing (no one else could
-# download it). No secrets needed: it uses the workflow's own token.
+# windows.yml, and shares its build cache; capped at 60 minutes. In a
+# private repository a pushed tag doesn't start it, and a run by hand
+# builds and checks without publishing (no one else could download it). No secrets needed: it uses the workflow's own token.
 # See docs/install.md.
 name: Release main
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+  push:
+    tags: ["v*"]
 
-# One release at a time, in order; a newer push waits for the one running.
+# One release at a time, in order; a newer one waits for the one running.
+# (The tag publish-github.sh makes, v<name>, is made with the workflow's
+# own token, which never starts another run.)
 concurrency:
   group: release-main
   cancel-in-progress: false
@@ -26,9 +31,9 @@ permissions:
 
 jobs:
   mac:
-    # In a private repository merges don't start it (Mac build minutes
-    # there count 10x against GitHub's free allowance); a run by hand
-    # (Actions > Release main > Run workflow) still builds and checks.
+    # In a private repository a pushed tag doesn't start it (Mac build
+    # minutes there count 10x against GitHub's free allowance); a run by
+    # hand still builds and checks.
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
     runs-on: macos-15
     timeout-minutes: 90

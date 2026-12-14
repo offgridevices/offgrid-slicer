@@ -9,7 +9,7 @@
 #   OFFGRID_SLICER_INSTALLER=f  put installer f in Contents/Resources/install.sh
 #                               (a release: its Update button runs it)
 #   OFFGRID_SLICER_RELEASE=x    this build's own release name (CFBundleVersion),
-#                               e.g. 0.1.0-57 for the 57th build of main;
+#                               e.g. 0.1.0-57 for release run 57;
 #                               the plain version from Cargo.toml by default
 set -eu
 . ./scripts/rust-env.sh
