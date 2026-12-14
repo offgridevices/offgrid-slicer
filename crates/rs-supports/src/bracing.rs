@@ -65,6 +65,9 @@ pub struct BracingOptions {
     /// Braces flatter than this (degrees from horizontal) are left out
     /// (default 20).
     pub min_angle_deg: f64,
+    /// One node of the grid supports are snapped to, mm (default the
+    /// plate's centre; automatic supports put it where their own grid is).
+    pub origin: [f64; 2],
 }
 
 impl Default for BracingOptions {
@@ -81,6 +84,7 @@ impl Default for BracingOptions {
             middle_pattern: BracePattern::Single,
             diagonals: BraceDiagonals::None,
             min_angle_deg: 20.0,
+            origin: [0.0, 0.0],
         }
     }
 }
@@ -212,7 +216,10 @@ pub fn brace_supports(
         {
             continue;
         }
-        let (x, y) = (s.base[0] / step, s.base[1] / step);
+        let (x, y) = (
+            (s.base[0] - opts.origin[0]) / step,
+            (s.base[1] - opts.origin[1]) / step,
+        );
         let key = (x.round() as i64, y.round() as i64);
         let d = (x - key.0 as f64).hypot(y - key.1 as f64);
         nodes.entry(key).or_default().push((d, i));

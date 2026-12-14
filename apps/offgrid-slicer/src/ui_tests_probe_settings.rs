@@ -783,9 +783,8 @@ fn a_field_id_outlives_changes_to_the_fields_above() {
     h.agent_ok("click", json!({"name": "1  Prepare"}));
     h.settle();
     expand_all(&mut h);
-    // Its field shows with the extra tips, which are off by default.
-    h.agent_ok("click", json!({"name": "More tips under heavy islands"}));
-    h.settle();
+    // Its field shows with the extra tips, which are on by default.
+    assert!(h.app.supports.auto.secondary);
     let all = controls(&mut h);
     let weighed = all
         .iter()

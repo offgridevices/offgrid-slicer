@@ -281,7 +281,7 @@ fn auto_orient_of_a_supported_model() {
             .scene
             .supports
             .iter()
-            .filter(|s| s.tip_normal[2] > 0.3)
+            .filter(|s| s.parent_tip_id.is_none() && s.tip_normal[2] > 0.3)
             .count()
     };
     let up0 = up(&h);

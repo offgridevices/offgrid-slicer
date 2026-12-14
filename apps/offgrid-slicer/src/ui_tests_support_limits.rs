@@ -12,12 +12,14 @@ use crate::app::Screen;
 use crate::ui_tests::Harness;
 
 /// The tee supported automatically (Medium supports), on the Supports step,
-/// the model selected.
+/// the model selected. Without steadying tips, which have a size of their
+/// own: every support is a Medium one.
 fn supported_tee() -> Harness {
     let mut h = Harness::new();
     h.add_tee();
     h.click("1  Prepare");
     assert_eq!(h.app.screen, Screen::Prepare);
+    h.app.supports.auto.steadying = false;
     h.click("Selected model");
     h.settle();
     assert!(h.app.scene.supports.len() >= 4);
@@ -41,11 +43,13 @@ fn shown(h: &Harness, f: F) -> f64 {
         .expect("Medium has every part")
 }
 
+/// The field on every support but braces (which keep sizes of their own).
 fn on_supports(h: &Harness, f: F) -> Vec<f64> {
     h.app
         .scene
         .supports
         .iter()
+        .filter(|s| s.parent_tip_id.is_none())
         .map(|s| f.get(s.settings.as_ref().unwrap()).unwrap())
         .collect()
 }
@@ -271,10 +275,18 @@ fn dependent_limits_follow_both_ways() {
 fn selected_supports_keep_to_their_own_limits() {
     let mut h = supported_tee();
     let n = h.app.scene.supports.len();
-    // One support made light by hand (a 1 mm shaft), then all selected.
+    // One support made light by hand (a 1 mm shaft), then all but the
+    // braces selected.
     h.app.scene.supports[0].settings = Some(SupportPreset::Light.settings());
     h.app.changed();
-    h.app.supports.edit.selected = h.app.scene.supports.iter().map(|s| s.id.clone()).collect();
+    h.app.supports.edit.selected = h
+        .app
+        .scene
+        .supports
+        .iter()
+        .filter(|s| s.parent_tip_id.is_none())
+        .map(|s| s.id.clone())
+        .collect();
     h.step(Vec::new());
     assert!(h.has("Changes go to the selected supports and to new ones."));
     h.agent_ok(
@@ -381,7 +393,7 @@ fn the_selected_model_or_the_whole_plate() {
             .scene
             .supports
             .iter()
-            .filter(|s| crate::supports::object_of(s) == Some(m))
+            .filter(|s| crate::supports::object_of(s) == Some(m) && s.parent_tip_id.is_none())
             .map(|s| {
                 F::ContactDiameter
                     .get(s.settings.as_ref().unwrap())

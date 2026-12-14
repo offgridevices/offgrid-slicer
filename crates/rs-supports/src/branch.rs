@@ -43,7 +43,23 @@ const MIN_DROP: f64 = 0.2;
 /// `steep_only`, `None` when that is below the shaft (the foot would be
 /// flatter than 45°); otherwise the foot then gets as steep as the room
 /// under the join allows. `None` when the shaft is not below the join.
-fn attach(join: Vec3, axis: &SupportAxis, drop: f64, steep_only: bool) -> Option<(Vec3, Vec3)> {
+pub(crate) fn attach(
+    join: Vec3,
+    axis: &SupportAxis,
+    drop: f64,
+    steep_only: bool,
+) -> Option<(Vec3, Vec3)> {
+    attach_at(join, axis, drop, 1.0, steep_only)
+}
+
+/// [`attach`] with the foot falling `slope` mm per mm across (1 is 45°).
+pub(crate) fn attach_at(
+    join: Vec3,
+    axis: &SupportAxis,
+    drop: f64,
+    slope: f64,
+    steep_only: bool,
+) -> Option<(Vec3, Vec3)> {
     let lo = axis.base_join.z.min(axis.tip_join.z) + ABOVE_BASE_JOIN;
     let hi = axis.tip_join.z.max(axis.base_join.z);
     if lo > hi {
@@ -53,13 +69,13 @@ fn attach(join: Vec3, axis: &SupportAxis, drop: f64, steep_only: bool) -> Option
     let mut z = join.z - drop;
     for _ in 0..4 {
         let p = axis.point_at_z(z.clamp(lo, hi))?;
-        z = join.z - drop - (flat(join) - flat(p)).length();
+        z = join.z - drop - slope * (flat(join) - flat(p)).length();
     }
     if steep_only && z < lo - 1e-9 {
         return None;
     }
     let base = axis.point_at_z(z.clamp(lo, hi))?;
-    let d = (flat(join) - flat(base)).length();
+    let d = slope * (flat(join) - flat(base)).length();
     let mut kink_z = join.z - drop.max(MIN_DROP);
     if kink_z < base.z + d {
         kink_z = (join.z - MIN_DROP).min(base.z + d);
@@ -70,7 +86,7 @@ fn attach(join: Vec3, axis: &SupportAxis, drop: f64, steep_only: bool) -> Option
     Some((base, Vec3::new(join.x, join.y, kink_z)))
 }
 
-fn make_branch(
+pub(crate) fn make_branch(
     tip: Vec3,
     tip_normal: Vec3,
     object_id: Option<String>,

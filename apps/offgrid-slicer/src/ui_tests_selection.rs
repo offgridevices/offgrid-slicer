@@ -302,7 +302,8 @@ fn handles_only_on_few_supports_and_where_seen() {
         .scene
         .supports
         .iter()
-        .filter(|s| s.tip[1] > edge)
+        // Standing on the plate: a branch's foot is on its column.
+        .filter(|s| s.tip[1] > edge && !s.base_on_model && s.parent_tip_id.is_none())
         .cloned()
         .collect();
     front.sort_by(|a, b| a.base[1].total_cmp(&b.base[1]));

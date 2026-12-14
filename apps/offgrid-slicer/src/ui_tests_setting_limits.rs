@@ -941,6 +941,8 @@ fn image_fields_keep_to_their_limits() {
 #[test]
 fn raft_fields_keep_to_their_limits() {
     let mut h = Harness::new();
+    // The outline with a wall shows every field these cover.
+    h.app.supports.raft = rs_supports::RaftShape::Wall.defaults();
     h.add_tee();
     h.click("1  Prepare");
     assert_eq!(h.app.screen, Screen::Prepare);

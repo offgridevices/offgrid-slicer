@@ -1,5 +1,5 @@
-//! Automatic supports on a wide flat plate stay quick: once they made
-//! thousands of tips and took 10–60 s.
+//! Automatic supports on a wide flat plate stay quick, and no denser than
+//! the preset's spacing: once they made far more tips and took 10–60 s.
 //!
 //! This test has its own file so it runs in its own process, with no other
 //! test alongside: the time it checks is the process's time on the CPU
@@ -71,11 +71,19 @@ fn flat_wide_plate_is_quick() {
                     Some(cpu) => cpu > CPU_BUDGET_S,
                     None => wall > 8.0,
                 };
-                if too_slow || r.supports.len() > 1500 {
+                // Tips (braces aside): no more than the preset's spacing
+                // under flat roofs gives the plate's area, and a little.
+                let tips = r
+                    .supports
+                    .iter()
+                    .filter(|s| s.parent_tip_id.is_none())
+                    .count();
+                let pitch = opts.spacing_mm * opts.flat_share.unwrap_or(1.0);
+                let most = 1.2 * 150.0 * 80.0 / (pitch * pitch);
+                if too_slow || tips as f64 > most {
                     slow.push(format!(
-                        "{thick} mm {} {label}: {} supports in {wall:.1} s (cpu {:.1} s)",
+                        "{thick} mm {} {label}: {tips} tips (at most {most:.0}) in {wall:.1} s (cpu {:.1} s)",
                         preset.name(),
-                        r.supports.len(),
                         cpu.unwrap_or(f64::NAN),
                     ));
                 }

@@ -146,7 +146,10 @@ fn p_with_a_model_moved_meanwhile_keeps_its_supports_under_it() {
             .scene
             .supports
             .iter()
-            .filter(|s| s.object_id_tip.as_deref() == Some(key.as_str()))
+            // Braces start on another support.
+            .filter(|s| {
+                s.object_id_tip.as_deref() == Some(key.as_str()) && s.parent_tip_id.is_none()
+            })
         {
             let tip = rs_mesh::Vec3::new(s.tip[0], s.tip[1], s.tip[2]);
             assert!(

@@ -345,18 +345,25 @@ impl<'m> LayerStack<'m> {
     pub(crate) fn grow(&self, layer: usize, seeds: &[usize]) -> Vec<usize> {
         let (w, h) = (self.grid.w, self.grid.h);
         let filled = &self.filled[layer];
-        let mut seen = NumSet::default();
+        // Cells already taken, a bit each.
+        let mut seen = vec![0u64; (w * h).div_ceil(64)];
+        let mut take = |c: usize| {
+            let (k, bit) = (c / 64, 1u64 << (c % 64));
+            let new = seen[k] & bit == 0;
+            seen[k] |= bit;
+            new
+        };
         let mut stack: Vec<usize> = seeds
             .iter()
             .copied()
-            .filter(|&c| filled[c] && seen.insert(c))
+            .filter(|&c| filled[c] && take(c))
             .collect();
         let mut out = Vec::new();
         while let Some(c) = stack.pop() {
             out.push(c);
             let (i, j) = (c % w, c / w);
             let mut next = |n: usize| {
-                if filled[n] && seen.insert(n) {
+                if filled[n] && take(n) {
                     stack.push(n);
                 }
             };
@@ -981,6 +988,10 @@ pub(crate) struct SpatialHash {
     buckets: NumMap<(i64, i64, i64), Vec<Vec3>>,
 }
 
+/// How much closer than a spacing two points must be to count as too
+/// close, mm.
+pub(crate) const TIE_MM: f64 = 1e-6;
+
 impl SpatialHash {
     pub(crate) fn new(cell: f64) -> Self {
         Self {
@@ -999,7 +1010,9 @@ impl SpatialHash {
         let k = self.key(p);
         self.buckets.entry(k).or_default().push(p);
     }
-    /// Any point closer than `r`.
+    /// Any point closer than `r`, less [`TIE_MM`]: points spaced exactly `r`
+    /// apart (as on a regular pattern) count as apart, whatever the
+    /// rounding of where the model stands.
     pub(crate) fn any_within(&self, p: Vec3, r: f64) -> bool {
         let (x, y, z) = self.key(p);
         let n = (r / self.cell).ceil() as i64;
@@ -1007,7 +1020,7 @@ impl SpatialHash {
             for dy in -n..=n {
                 for dz in -n..=n {
                     if let Some(v) = self.buckets.get(&(x + dx, y + dy, z + dz))
-                        && v.iter().any(|q| (*q - p).length() < r)
+                        && v.iter().any(|q| (*q - p).length() < r - TIE_MM)
                     {
                         return true;
                     }

@@ -29,6 +29,7 @@ mod budget;
 mod build;
 mod edit;
 mod fill;
+mod grid;
 mod ground;
 mod hull;
 mod layers;
@@ -46,9 +47,9 @@ mod stack;
 mod trace;
 
 pub use auto::{
-    AutoSupportError, AutoSupportOptions, AutoSupportResult, LoadSizing, SecondaryOptions,
-    SecondarySize, SteadyingOptions, auto_supports, auto_supports_among, auto_supports_checked,
-    steadying_settings,
+    AutoSupportError, AutoSupportOptions, AutoSupportResult, FLAT_SHARE, LoadSizing,
+    SecondaryOptions, SecondarySize, SteadyingOptions, auto_supports, auto_supports_among,
+    auto_supports_checked, steadying_settings,
 };
 pub use bracing::{BraceDiagonals, BracePattern, BracingOptions, brace_supports};
 pub use branch::{ParentingOptions, ParentingReport, assign_ids, auto_parent, support_on_support};
@@ -65,6 +66,7 @@ pub use fill::{
     AreaPattern, AreaRole, AreaStyles, AreaSupportOptions, AreaSupportResult, SupportGridOptions,
     area_supports, inline_supports, support_grid,
 };
+pub use grid::{GridOptions, GridReport, stand_on_grid};
 pub use ground::GroundPrint;
 pub use layers::{Island, IslandOptions, IslandPrecision, find_islands, find_islands_until};
 pub use limits::{Bound, Limits, ShapeField, TIP_WIDTH_PER_LENGTH, widest_tip_shown};

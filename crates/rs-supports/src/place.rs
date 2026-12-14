@@ -482,49 +482,6 @@ impl PlateFit {
     }
 }
 
-/// `s` (standing on the plate on its own) moved to stand on the nearest
-/// point of a `grid` mm grid fixed to the plate that no other support has
-/// (`taken`), that its shaft reaches leaning at most `max_lean_deg` from
-/// vertical, and that has room (on a `plate_mm` plate when given). `None`
-/// when no point fits.
-pub fn snap_to_grid(
-    s: &ParametricSupport,
-    bvh: &Bvh,
-    grid: f64,
-    max_lean_deg: f64,
-    plate_mm: Option<[f64; 2]>,
-    taken: &mut std::collections::HashSet<(i64, i64)>,
-) -> Option<ParametricSupport> {
-    if s.base_on_model || s.mini || s.parent_base_id.is_some() || grid <= 0.0 {
-        return None;
-    }
-    let fit = PlateFit::of(s, plate_mm)?;
-    let reach = fit.drop() * max_lean_deg.clamp(0.0, 80.0).to_radians().tan();
-    let (cx, cy) = (fit.join.x / grid, fit.join.y / grid);
-    let r = (reach / grid).ceil() as i64 + 1;
-    let mut nodes: Vec<(f64, i64, i64)> = (-r..=r)
-        .flat_map(|dx| (-r..=r).map(move |dy| (dx, dy)))
-        .map(|(dx, dy)| {
-            let (i, j) = (cx.round() as i64 + dx, cy.round() as i64 + dy);
-            let d = ((i as f64 * grid - fit.join.x).powi(2)
-                + (j as f64 * grid - fit.join.y).powi(2))
-            .sqrt();
-            (d, i, j)
-        })
-        .filter(|&(d, i, j)| d <= reach + 1e-9 && !taken.contains(&(i, j)))
-        .collect();
-    nodes.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let (stood, i, j) = nodes.into_iter().find_map(|(_, i, j)| {
-        let (x, y) = (i as f64 * grid, j as f64 * grid);
-        fit.clear(bvh, x, y)
-            .then(|| fit.stand(s, x, y))
-            .filter(|stood| support_fits(stood, bvh, plate_mm))
-            .map(|stood| (stood, i, j))
-    })?;
-    taken.insert((i, j));
-    Some(stood)
-}
-
 /// A mini support ("support to support"/model-to-model mini): a
 /// short support from `tip` straight down onto the model surface within
 /// `reach` mm (minis are capped at [`MAX_MINI_LENGTH_MM`]). Its base

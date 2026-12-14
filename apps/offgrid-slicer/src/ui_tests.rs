@@ -1291,6 +1291,10 @@ mod tests {
         assert!(!over.is_empty(), "{:?}", h.app.scene.supports);
         let mut leaned = 0;
         for s in &over {
+            if s.parent_base_id.is_some() {
+                // A branch, standing on another support.
+                continue;
+            }
             if s.base_on_model {
                 assert!((s.base[2] - 10.0).abs() < 0.5, "{s:?}");
                 assert_eq!(s.object_id_base.as_deref(), Some(key.as_str()), "{s:?}");
@@ -1370,11 +1374,13 @@ mod tests {
             assert_eq!(b.rafts.len(), 1, "{:?}", b.notes);
             b.rafts[0].1.bounds()
         };
-        let wall = raft_bounds(&mut h);
-        assert!(h.has("Wall height") && !h.has("Bar width"));
+        // The web between the feet by default.
+        let web = raft_bounds(&mut h);
+        assert_eq!(h.app.supports.raft.kind, "triangle");
+        assert!(!h.has("Wall height"));
         for (label, kind) in [
             ("Grid", "grid"),
-            ("Web between feet", "triangle"),
+            ("Outline with wall", "vectorielWall"),
             ("Pixels", "pixelate"),
         ] {
             let shown = rs_supports::RaftShape::parse(&h.app.supports.raft.kind)
@@ -1388,10 +1394,10 @@ mod tests {
             assert!(b.max.x - b.min.x > 5.0, "{kind} {b:?}");
         }
         assert!(h.has("Pixel spacing") && !h.has("Wall height"));
-        assert_ne!(wall, raft_bounds(&mut h));
-        // One undo step back to the web.
+        assert_ne!(web, raft_bounds(&mut h));
+        // One undo step back to the wall.
         h.key(Modifiers::COMMAND, Key::Z);
-        assert_eq!(h.app.supports.raft.kind, "triangle");
+        assert_eq!(h.app.supports.raft.kind, "vectorielWall");
         assert!(
             h.app.history().iter().any(|(s, _)| s == "Change the raft"),
             "{:?}",
@@ -1442,8 +1448,11 @@ mod tests {
         h.click("1  Prepare");
         h.click("More automatic settings");
         h.click("Support overhangs");
-        // The extra and steadying tips (with their own sizes) are off by
-        // default.
+        // The extra and steadying tips (with their own sizes) are on by
+        // default: off, for island tips alone.
+        assert!(h.app.supports.auto.secondary && h.app.supports.auto.steadying);
+        h.click("More tips under heavy islands");
+        h.click("Steadying tips on steep undersides");
         h.click("Island supports Heavy");
         let a = &h.app.supports.auto;
         assert!(!a.overhangs && !a.secondary && !a.steadying);
@@ -1505,12 +1514,24 @@ mod tests {
         );
         // Tips from the model's left: under the block, then the shelf.
         let mid = b.min.x + 16.0;
-        let s = &h.app.scene.supports;
+        // Tips only: not braces, nor steadying tips (with a size of their
+        // own).
+        // (Compared by their tips: a tip branching onto a column has a
+        // foot of its own length.)
+        let tip = |s: &rs_scene::ParametricSupport| s.settings.as_ref().and_then(|x| x.tip.clone());
+        let steady = rs_supports::steadying_settings().tip;
+        let s: Vec<_> = h
+            .app
+            .scene
+            .supports
+            .iter()
+            .filter(|s| s.parent_tip_id.is_none() && tip(s) != steady)
+            .collect();
         let block: Vec<_> = s.iter().filter(|s| s.tip[0] < mid - 1.0).collect();
         let shelf: Vec<_> = s.iter().filter(|s| s.tip[0] > mid + 5.0).collect();
         assert!(!block.is_empty() && !shelf.is_empty(), "{s:?}");
-        assert!(block.iter().all(|s| s.settings.as_ref() == Some(&heavy)));
-        assert!(shelf.iter().all(|s| s.settings.as_ref() == Some(&light)));
+        assert!(block.iter().all(|s| tip(s) == heavy.tip));
+        assert!(shelf.iter().all(|s| tip(s) == light.tip));
     }
 
     /// Supports through the model are found as you edit: red in the view,
@@ -1595,7 +1616,11 @@ mod tests {
         h.add_mesh(m);
         h.click("1  Prepare");
         h.click("More automatic settings");
-        // Both are off by default.
+        // Both are on by default: off first, to compare.
+        assert!(h.app.supports.auto.secondary && h.app.supports.auto.steadying);
+        h.click("More tips under heavy islands");
+        h.click("Steadying tips on steep undersides");
+        h.step(Vec::new());
         assert!(!h.app.supports.auto.secondary && !h.app.supports.auto.steadying);
         h.click("Selected model");
         h.settle();
@@ -1613,11 +1638,13 @@ mod tests {
         assert!(h.app.supports.auto.secondary && h.app.supports.auto.steadying);
         h.click("Selected model");
         h.settle();
-        let ultra = rs_supports::steadying_settings();
+        // Steadying tips by their tips' size (one branching onto a column
+        // has a foot of its own length).
+        let ultra = rs_supports::steadying_settings().tip;
         let all = &h.app.scene.supports;
         let steady = all
             .iter()
-            .filter(|s| s.settings.as_ref() == Some(&ultra))
+            .filter(|s| s.settings.as_ref().and_then(|x| x.tip.clone()) == ultra)
             .count();
         assert!(steady >= 2, "{all:?}");
         // More tips in all, the extra island tips named in the notes (they
@@ -2450,10 +2477,8 @@ mod tests {
         h.agent_ok("click", json!({"name": "1  Prepare"}));
         h.agent_ok("set_value", json!({"name": "Break point", "value": 0.4}));
         h.agent_ok("click", json!({"name": "Bracing and plate grid"}));
-        h.agent_ok(
-            "click",
-            json!({"name": "Snap automatic supports to the grid"}),
-        );
+        // On by default.
+        assert!(h.app.supports.auto.snap_grid);
         h.agent_ok(
             "set_value",
             json!({"name": "Plate grid spacing", "value": 4}),
@@ -2468,11 +2493,20 @@ mod tests {
         h.settle();
         let s = &h.app.scene.supports;
         assert!(!s.is_empty());
-        // The model is centred on the plate when added, so its grid points
-        // are in plate coordinates: most bases sit on one.
+        // The grid runs through the middle of the model's footprint: most
+        // feet on the plate sit on one of its points.
+        let o = &h.app.scene.objects[0];
+        let c = o.mesh.bounds_transformed(&o.transform).center();
         let on = |x: f64| (x / 4.0 - (x / 4.0).round()).abs() < 1e-6;
-        let snapped = s.iter().filter(|s| on(s.base[0]) && on(s.base[1])).count();
-        assert!(snapped * 2 >= s.len(), "{snapped} of {}", s.len());
+        let feet: Vec<_> = s
+            .iter()
+            .filter(|s| !s.base_on_model && s.parent_tip_id.is_none())
+            .collect();
+        let snapped = feet
+            .iter()
+            .filter(|s| on(s.base[0] - c.x) && on(s.base[1] - c.y))
+            .count();
+        assert!(snapped * 2 >= feet.len(), "{snapped} of {}", feet.len());
         assert!(s.iter().all(|s| {
             s.settings
                 .as_ref()
@@ -2495,12 +2529,21 @@ mod tests {
         h.agent_ok("click", json!({"name": "1  Prepare"}));
         h.agent_ok("click", json!({"name": "Selected model"}));
         h.settle();
-        let plain = h.app.scene.supports.len();
+        let tips = |h: &Harness| {
+            h.app
+                .scene
+                .supports
+                .iter()
+                .filter(|s| s.parent_tip_id.is_none())
+                .count()
+        };
+        let plain = tips(&h);
         h.agent_ok(
             "click",
             json!({"name": "Closer supports under large flat overhangs"}),
         );
-        h.agent_ok("click", json!({"name": "Brace tall supports"}));
+        // Bracing is on by default.
+        assert!(h.app.supports.auto.brace_tall);
         h.agent_ok(
             "set_value",
             json!({"name": "Brace supports taller than", "value": 15}),
@@ -2516,7 +2559,7 @@ mod tests {
             .filter(|s| s.parent_tip_id.is_some() && s.parent_base_id.is_some())
             .count();
         assert!(braces > 0, "{} supports", s.len());
-        assert!(s.len() - braces > plain, "{plain} -> {}", s.len() - braces);
+        assert!(tips(&h) > plain, "{plain} -> {}", tips(&h));
     }
 
     #[test]
@@ -8291,24 +8334,34 @@ mod tests {
                 .scene
                 .supports
                 .iter()
-                .filter(|s| s.base_on_model)
+                // Standing on the model, not branching off a column.
+                .filter(|s| s.base_on_model && s.parent_base_id.is_none())
                 .count()
         };
         assert_eq!(
             h.app.supports.auto.max_lean(),
             Some(rs_supports::DEFAULT_MAX_LEAN_DEG)
         );
+        // Tips, not braces (there are as many either way).
+        let tips = |h: &Harness| {
+            h.app
+                .scene
+                .supports
+                .iter()
+                .filter(|s| s.parent_tip_id.is_none())
+                .count()
+        };
         h.click("Selected model");
         h.settle();
         let leaning = on_model(&h);
-        let total = h.app.scene.supports.len();
+        let total = tips(&h);
         h.picture("supports-lean");
 
         h.click("Lean supports around the model");
         assert_eq!(h.app.supports.auto.max_lean(), None);
         h.click("Selected model");
         h.settle();
-        assert_eq!(h.app.scene.supports.len(), total);
+        assert_eq!(tips(&h), total);
         let standing = on_model(&h);
         assert!(
             leaning < standing,
@@ -9031,7 +9084,8 @@ mod tests {
         assert!(h.app.picks_supports());
         let v = |a: [f64; 3]| rs_mesh::Vec3::new(a[0], a[1], a[2]);
         let n = h.app.scene.supports.len();
-        // A support standing on the plate, clicked halfway up its shaft.
+        // A support standing on the plate, with nothing standing on it,
+        // clicked halfway up its shaft.
         let s = h
             .app
             .scene
@@ -9040,6 +9094,15 @@ mod tests {
             .find(|s| !s.base_on_model && s.parent_base_id.is_none())
             .unwrap()
             .clone();
+        let h_on_it = h
+            .app
+            .scene
+            .supports
+            .iter()
+            .filter(|x| {
+                x.parent_tip_id.as_ref() == Some(&s.id) || x.parent_base_id.as_ref() == Some(&s.id)
+            })
+            .count();
         let mid = (v(s.base) + v(s.tip)) * 0.5;
         h.click_at(h.project(mid));
         assert!(
@@ -9048,7 +9111,9 @@ mod tests {
             h.app.supports.edit.selected
         );
         h.key(Modifiers::NONE, Key::Backspace);
-        assert_eq!(h.app.scene.supports.len(), n - 1);
+        // With those standing on it.
+        let on_it = h_on_it;
+        assert_eq!(h.app.scene.supports.len(), n - 1 - on_it);
         assert!(h.app.scene.supports.iter().all(|x| x.id != s.id));
         h.key(Modifiers::COMMAND, Key::Z);
         assert_eq!(h.app.scene.supports.len(), n);
@@ -9995,9 +10060,6 @@ mod tests {
     /// P pressed again while it runs changes nothing; P on a plate with
     /// every model supported does it all again, supports re-made.
     #[test]
-    // The same model tilted the same way gets a slightly different number of
-    // supports at another place on the plate, and arranging moves it again.
-    #[ignore = "waits for support placement that doesn't depend on XY position"]
     fn p_twice_and_with_every_model_supported() {
         let mut h = Harness::new();
         let a = h.add_tee();
