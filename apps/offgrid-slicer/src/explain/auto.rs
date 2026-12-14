@@ -100,12 +100,14 @@ fn leaning() -> Mesh {
 pub(super) fn scene(part: Part, k: usize, v: f64) -> Scene {
     let on = k > 0;
     let mut o = AutoSupportOptions::for_preset(SupportPreset::Medium);
-    // Each card shows its own setting alone: the grid, braces and extra
-    // tips the defaults turn on stay off unless the card is about them.
+    // Each card shows its own setting alone: the grid, braces, steadying
+    // tips and island sizing the defaults turn on stay off unless the card
+    // is about them.
     o.grid_mm = None;
     o.brace_above_mm = None;
     o.secondary = None;
     o.steadying = None;
+    o.sizing = None;
     let model = match part {
         Part::Lean | Part::LeanAtMost | Part::PlateOnly => mushroom(),
         Part::IslandSpacing | Part::SkipSmall | Part::ByLoad => comb(),

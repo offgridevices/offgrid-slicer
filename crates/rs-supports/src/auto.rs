@@ -564,10 +564,10 @@ fn place(
         {
             continue;
         }
-        // Closer than the spacing if the island is short: two contacts
-        // that do not touch still hold it (its far end is half its length
-        // away).
-        let apart = spacing.min(d + 0.4);
+        // The spacing less one contact's width apart, the contacts never
+        // touching: a short island's far end is often closer than the
+        // spacing, yet two contacts there hold it.
+        let apart = (spacing - d).max(d + 0.4);
         if let Some(far) = island
             .far
             .filter(|f| (f.point - c.point).length() >= apart && !held_by_hand(f) && open(f))
