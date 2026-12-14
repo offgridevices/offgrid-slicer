@@ -19,6 +19,7 @@ members = [
     "apps/rs-cli",
     "apps/offgrid-slicer",
     "tools/i18n-keys",
+    "tools/notices",
 ]
 
 [workspace.package]

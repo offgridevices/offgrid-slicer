@@ -55,7 +55,7 @@ try {
     Check ((Install 'first install') -eq 0) 'the first install works'
     Check (Test-Path -LiteralPath (Join-Path $dest 'offgrid-slicer.exe')) 'the program is in place'
     Check ((Get-Content -LiteralPath (Join-Path $dest 'version.txt') -TotalCount 1).Trim() -eq $name) "it is version $name"
-    foreach ($f in @('install.ps1', 'uninstall.ps1', 'offgrid-slicer.ico', 'fonts\OFL-Archivo.txt')) {
+    foreach ($f in @('install.ps1', 'uninstall.ps1', 'offgrid-slicer.ico', 'fonts\OFL-Archivo.txt', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt')) {
         Check (Test-Path -LiteralPath (Join-Path $dest $f)) "it carries $f"
     }
     Check ((Get-ItemProperty -Path $key).DisplayVersion -eq $name) 'Installed apps lists it with its version'

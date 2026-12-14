@@ -49,7 +49,8 @@ In the repository folder, in Command Prompt:
 
 The zip holds one folder, `OffGrid Slicer`, laid out as an installed app:
 `offgrid-slicer.exe` (with its icon, name and version inside),
-`offgrid-slicer.ico`, `fonts\`, `version.txt`, `install.ps1` (the
+`offgrid-slicer.ico`, `fonts\`, `version.txt`, `LICENSE.txt` and
+`THIRD-PARTY-NOTICES.txt` (see [install.md](install.md#licence)), `install.ps1` (the
 installer the app updates itself with) and `uninstall.ps1` (what Settings ›
 Apps › Installed apps runs).
 

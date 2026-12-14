@@ -15,7 +15,8 @@
 #
 # The zip holds one folder, "OffGrid Slicer", laid out as make install puts
 # it in %LOCALAPPDATA%\Programs: offgrid-slicer.exe, offgrid-slicer.ico,
-# fonts\ (Archivo and its licence), version.txt, uninstall.ps1 (what
+# fonts\ (Archivo and its licence), version.txt, LICENSE.txt and
+# THIRD-PARTY-NOTICES.txt, uninstall.ps1 (what
 # Settings > Apps > Installed apps runs) and install.ps1: the release
 # installer the app runs to update itself, site\install.ps1 (or
 # the file OFFGRID_SLICER_INSTALLER names) with the releases address
@@ -62,6 +63,10 @@ foreach ($f in @('Archivo[wdth,wght].ttf', 'OFL-Archivo.txt')) {
     Copy-Item -LiteralPath (Join-Path $root "assets\fonts\$f") -Destination (Join-Path $fonts $f)
 }
 Set-Content -LiteralPath (Join-Path $app 'version.txt') -Value $name -Encoding ASCII
+# The app's license and the notices of the libraries it is built from,
+# which their licenses ask every copy to carry.
+Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $app 'LICENSE.txt')
+Copy-Item -LiteralPath (Join-Path $root 'assets\licenses\THIRD-PARTY-NOTICES.txt') -Destination (Join-Path $app 'THIRD-PARTY-NOTICES.txt')
 Copy-Item -LiteralPath (Join-Path $root 'scripts\uninstall-windows.ps1') -Destination (Join-Path $app 'uninstall.ps1')
 $installer = $env:OFFGRID_SLICER_INSTALLER
 if (-not $installer) { $installer = Join-Path $root 'site\install.ps1' }

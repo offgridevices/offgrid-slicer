@@ -303,6 +303,8 @@ if [ "${OFFGRID_SLICER_REAL:-}" = 1 ]; then
     check "the real app installs into the test folder" [ $code = 0 ] && [ "$(version_of "$T/apps-real")" = "$v" ]
     check "  its seal is intact" /usr/bin/codesign --verify --deep --strict "$T/apps-real/OffGrid Slicer.app"
     check "  it has its fonts and icon" [ -f "$T/apps-real/OffGrid Slicer.app/Contents/Resources/AppIcon.icns" ]
+    check "  it carries its license and the libraries' notices" cmp -s "$root/LICENSE" "$T/apps-real/OffGrid Slicer.app/Contents/Resources/LICENSE.txt" \
+      && cmp -s "$root/assets/licenses/THIRD-PARTY-NOTICES.txt" "$T/apps-real/OffGrid Slicer.app/Contents/Resources/THIRD-PARTY-NOTICES.txt"
     check "  it carries the installer its Update button runs" sh -n "$T/apps-real/OffGrid Slicer.app/Contents/Resources/install.sh"
     check "  it knows where its updates come from" grep -aqE "https://github.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases" "$T/apps-real/OffGrid Slicer.app/Contents/MacOS/offgrid-slicer"
     sed 's/^/  | /' "$T/out.txt"

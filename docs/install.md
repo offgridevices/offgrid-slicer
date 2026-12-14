@@ -164,6 +164,21 @@ The website's copy lives in `offgridevices/offgrid-website`
 (`src/content/slicer.ts`, `next.config.ts`); the organisation's name goes
 in there too once it is chosen.
 
+## Licence
+
+The app is GPL-3.0-or-later (`LICENSE`). Every copy people download
+carries `LICENSE.txt` and `THIRD-PARTY-NOTICES.txt` beside it: in the Mac
+app's `Contents/Resources`, and in the Windows zip's `OffGrid Slicer`
+folder. The notices list every library in `Cargo.lock` with its licence
+and the licence texts its package carries, as MIT, Apache-2.0 and the
+fonts' licences ask.
+
+`cargo run -p notices` makes the notices file again
+(`assets/licenses/THIRD-PARTY-NOTICES.txt`) after `Cargo.lock` changes.
+It reads the packages Cargo already has and downloads nothing. The test
+`the_shipped_notices_match_cargo_lock` fails until it is made again, and
+`cargo run -p notices -- --check` checks it on its own.
+
 ## What isn't done yet
 
 - **Apple signing.** The app is sealed ad hoc, not by Apple. The one-line
@@ -180,7 +195,6 @@ in there too once it is chosen.
 - **Licence:** the app is GPL-3.0-or-later (`LICENSE`). Every library in
   `Cargo.lock` is under MIT, Apache-2.0, BSD, ISC, Zlib, Unicode or the
   Unlicense, or offers one of those. egui's built-in fonts add the SIL
-  OFL and the Ubuntu Font Licence. The app and the zips don't yet carry
-  `LICENSE` and the libraries' notices inside them.
+  OFL and the Ubuntu Font Licence.
 - **Old releases** pile up on the Releases page (one per merge). Clearing
   out old ones is a later step.
