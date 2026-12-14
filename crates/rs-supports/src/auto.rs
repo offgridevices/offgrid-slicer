@@ -1128,6 +1128,12 @@ fn place(
     if let Some(tall) = opts.brace_above_mm {
         let grid = opts.grid_mm.map(|pitch| (pitch, origin));
         brace_tall(&mut result, room_bvh, opts, tall, grid);
+        let legs = widen_footing(&mut result, model, room_bvh, opts);
+        if legs > 0 {
+            result.notes.push(format!(
+                "{legs} legs widen the footing of a tall part standing on a narrow line of supports"
+            ));
+        }
     }
     for s in &mut result.supports {
         s.auto = true;
@@ -1185,6 +1191,144 @@ fn brace_tall(
         ));
     }
     result.supports.extend(braces);
+}
+
+/// A part at least this tall, mm, whose supports' feet stand in a band
+/// narrower than [`NARROW_SHARE`] of its height gets legs either side
+/// ([`widen_footing`]).
+pub const TALL_PART_MM: f64 = 30.0;
+pub const NARROW_SHARE: f64 = 1.0 / 8.0;
+
+/// Steepest a leg leans from upright, degrees.
+const LEG_LEAN_DEG: f64 = 30.0;
+
+/// Legs for a tall part standing on a narrow line of supports: its
+/// columns, braced to each other along the line, stand stiff along it
+/// but can rock across it as the film peels each layer off. The columns
+/// at both ends of the line (and one in the middle of a long line) get a
+/// leg either side: a support from the column's shaft, leaning no more
+/// than [`LEG_LEAN_DEG`], to the plate half of [`NARROW_SHARE`] of the
+/// part's height out from the line's middle. Column, leg and raft make a
+/// triangle, and the raft widens to the legs' feet. A part standing on a
+/// broad spread of supports, or a short one, gets none. Returns how many
+/// legs it added.
+fn widen_footing(
+    result: &mut AutoSupportResult,
+    model: &Mesh,
+    bvh: &Bvh,
+    opts: &AutoSupportOptions,
+) -> usize {
+    let height = model.bounds().max.z;
+    if model.triangles.is_empty() || height < TALL_PART_MM {
+        return 0;
+    }
+    let columns: Vec<usize> = (0..result.supports.len())
+        .filter(|&i| {
+            let s = &result.supports[i];
+            !s.base_on_model && !s.mini && s.parent_tip_id.is_none() && s.parent_base_id.is_none()
+        })
+        .collect();
+    if columns.is_empty() {
+        return 0;
+    }
+    // The line the feet stand along: their main axis.
+    let feet: Vec<(f64, f64)> = columns
+        .iter()
+        .map(|&i| (result.supports[i].base[0], result.supports[i].base[1]))
+        .collect();
+    let n = feet.len() as f64;
+    let (mx, my) = feet
+        .iter()
+        .fold((0.0, 0.0), |a, f| (a.0 + f.0 / n, a.1 + f.1 / n));
+    let (mut sxx, mut sxy, mut syy) = (0.0, 0.0, 0.0);
+    for &(x, y) in &feet {
+        sxx += (x - mx) * (x - mx);
+        sxy += (x - mx) * (y - my);
+        syy += (y - my) * (y - my);
+    }
+    let along = if sxx + syy < 1e-9 {
+        // One spot: across the model's narrower side.
+        let b = model.bounds();
+        if b.max.x - b.min.x >= b.max.y - b.min.y {
+            (1.0, 0.0)
+        } else {
+            (0.0, 1.0)
+        }
+    } else {
+        let t = 0.5 * (2.0 * sxy).atan2(sxx - syy);
+        (t.cos(), t.sin())
+    };
+    let across = (-along.1, along.0);
+    let on = |f: (f64, f64), d: (f64, f64)| (f.0 - mx) * d.0 + (f.1 - my) * d.1;
+    let (lo, hi) = feet
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |a, &f| {
+            (a.0.min(on(f, across)), a.1.max(on(f, across)))
+        });
+    if hi - lo >= NARROW_SHARE * height {
+        return 0;
+    }
+    let mid = (lo + hi) / 2.0;
+    let reach = NARROW_SHARE * height / 2.0;
+    // Both ends of the line, and its middle when it is long.
+    let mut order: Vec<usize> = (0..columns.len()).collect();
+    order.sort_by(|&a, &b| on(feet[a], along).total_cmp(&on(feet[b], along)));
+    let mut chosen = vec![order[0], order[order.len() - 1]];
+    let span = on(feet[chosen[1]], along) - on(feet[chosen[0]], along);
+    if span > 4.0 * opts.grid_mm.unwrap_or(5.0) {
+        chosen.insert(1, order[order.len() / 2]);
+    }
+    chosen.dedup();
+    let build = BuildOptions {
+        fallback: opts.settings.clone(),
+        ..BuildOptions::default()
+    };
+    let lean = LEG_LEAN_DEG.to_radians().tan();
+    let mut next = result.supports.len();
+    let mut legs = Vec::new();
+    for &k in &chosen {
+        let column = &result.supports[columns[k]];
+        let axis = crate::support_axis(column, &build);
+        let foot = feet[k];
+        for side in [-1.0, 1.0] {
+            let out = mid + side * reach - on(foot, across);
+            let base = Vec3::new(foot.0 + across.0 * out, foot.1 + across.1 * out, 0.0);
+            // High enough on the column to lean no more than allowed,
+            // below its contact cone.
+            let z = axis.base_join.z + out.abs() / lean;
+            if z > axis.tip_join.z - 1.0 {
+                continue;
+            }
+            let Some(tip) = axis.point_at_z(z) else {
+                continue;
+            };
+            let leg = ParametricSupport {
+                id: format!("auto-{next}"),
+                tip: [tip.x, tip.y, tip.z],
+                tip_normal: {
+                    let d = (base - tip).normalized();
+                    [d.x, d.y, d.z]
+                },
+                base: [base.x, base.y, 0.0],
+                base_normal: [0.0, 0.0, 1.0],
+                base_on_model: false,
+                parent_tip_id: Some(column.id.clone()),
+                parent_base_id: None,
+                ..column.clone()
+            };
+            // Its shaft, foot and base disc clear of the model and on the
+            // plate.
+            let room = crate::place::PlateFit::of(&leg, opts.plate_mm)
+                .is_some_and(|f| f.clear(bvh, base.x, base.y));
+            if room && support_fits(&leg, bvh, opts.plate_mm) {
+                next += 1;
+                legs.push(leg);
+            }
+        }
+    }
+    let added = legs.len();
+    result.supports.extend(legs);
+    added
 }
 
 /// How much further apart than under a flat roof tips stand on an
@@ -2420,6 +2564,60 @@ mod tests {
     /// A cube tipped onto one corner, or a cone on its point, rests on the
     /// plate without standing flat and wants lifting; standing flat on a
     /// face, or already off the plate, it stays where it is.
+    /// Legs of automatic supports: support from a column's shaft to the
+    /// plate (its tip on the column, its base on the plate).
+    fn legs(r: &AutoSupportResult) -> Vec<&ParametricSupport> {
+        r.supports
+            .iter()
+            .filter(|s| s.parent_tip_id.is_some() && s.parent_base_id.is_none() && !s.base_on_model)
+            .collect()
+    }
+
+    fn supported(model: &Mesh) -> AutoSupportResult {
+        let bvh = Bvh::build(model);
+        let opts = AutoSupportOptions::for_preset(SupportPreset::Medium);
+        auto_supports(model, &bvh, None, &opts, &|_| {}, &AtomicBool::new(false)).unwrap()
+    }
+
+    /// A long thin bar leaning 35° stands on one line of columns as tall
+    /// as itself: the columns get legs out either side, leaning no more
+    /// than 30°, their feet half an eighth of the part's height out.
+    #[test]
+    fn a_tall_part_on_a_narrow_line_of_supports_gets_legs_either_side() {
+        let mut bar = cuboid(Vec3::new(0.0, -1.0, 0.0), Vec3::new(60.0, 1.0, 2.0));
+        bar.transform(&Mat4::rotation(Vec3::Y, -35f64.to_radians()));
+        let b = bar.bounds();
+        bar.transform(&Mat4::translation(Vec3::new(-30.0, 0.0, 5.0 - b.min.z)));
+        let height = bar.bounds().max.z;
+        let r = supported(&bar);
+        let legs = legs(&r);
+        assert!(legs.len() >= 2, "{:?}", r.notes);
+        assert!(r.notes.iter().any(|n| n.contains("legs widen the footing")));
+        let ids: Vec<&str> = r.supports.iter().map(|s| s.id.as_str()).collect();
+        for leg in &legs {
+            assert!(ids.contains(&leg.parent_tip_id.as_deref().unwrap()));
+            let out = leg.base[1].abs();
+            assert!((out - NARROW_SHARE * height / 2.0).abs() < 0.5, "{out}");
+            let lean = (leg.tip[0] - leg.base[0]).hypot(leg.tip[1] - leg.base[1]) / leg.tip[2];
+            assert!(lean <= LEG_LEAN_DEG.to_radians().tan() + 0.05, "{lean}");
+        }
+        assert!(legs.iter().any(|l| l.base[1] > 0.0) && legs.iter().any(|l| l.base[1] < 0.0));
+    }
+
+    /// A block standing on a broad spread of supports, and a short thin
+    /// bar, get no legs.
+    #[test]
+    fn a_broad_or_short_part_gets_no_legs() {
+        let block = cuboid(Vec3::new(-15.0, -15.0, 5.0), Vec3::new(15.0, 15.0, 45.0));
+        assert!(legs(&supported(&block)).is_empty());
+        let mut bar = cuboid(Vec3::new(0.0, -1.0, 0.0), Vec3::new(30.0, 1.0, 2.0));
+        bar.transform(&Mat4::rotation(Vec3::Y, -35f64.to_radians()));
+        let b = bar.bounds();
+        bar.transform(&Mat4::translation(Vec3::new(-15.0, 0.0, 5.0 - b.min.z)));
+        assert!(bar.bounds().max.z < TALL_PART_MM);
+        assert!(legs(&supported(&bar)).is_empty());
+    }
+
     #[test]
     fn a_part_resting_tilted_on_the_plate_wants_lifting_and_a_flat_one_not() {
         let on_plate = |mut m: Mesh, z: f64| {
