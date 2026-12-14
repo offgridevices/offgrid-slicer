@@ -568,6 +568,26 @@ pub fn raft() -> [f32; 4] {
         rgba(INK_2, 1.0)
     }
 }
+/// A support coloured by how much the model needs its tip (0–1, see
+/// "Colour supports by need"): the supports' own colour for the tips
+/// needed least, rising to Lamp Amber for those needed most, as colour
+/// rises with what matters (`docs/colour.md`). Never the selection's
+/// blue, nor Oxide, the colour of a fault.
+pub fn support_need(need: f64) -> [f32; 4] {
+    let [r, g, b, a] = support();
+    let [lr, lg, lb, _] = rgba(LAMP_AMBER, 1.0);
+    let t = need.clamp(0.0, 1.0) as f32;
+    [r + (lr - r) * t, g + (lg - g) * t, b + (lb - b) * t, a]
+}
+/// [`support_need`] as a panel ink, for the legend beside it.
+pub fn support_need_ink(need: f64) -> Color32 {
+    let [r, g, b, _] = support_need(need);
+    Color32::from_rgb(
+        (r * 255.0).round() as u8,
+        (g * 255.0).round() as u8,
+        (b * 255.0).round() as u8,
+    )
+}
 /// Support found passing through a model: a fault.
 pub const SUPPORT_INSIDE: [f32; 4] = rgba(OXIDE_ON_DARK, 1.0);
 /// Cut plane preview (translucent): the one thing to look at while cutting.

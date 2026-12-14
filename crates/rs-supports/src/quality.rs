@@ -75,12 +75,14 @@ impl Default for QualityOptions {
 
 impl QualityOptions {
     /// Measuring supports placed with `auto`.
+    /// Tips hold as the resin does ([`AutoSupportOptions::tip_hold`]).
     pub fn for_auto(auto: AutoSupportOptions) -> Self {
+        let tip_mpa = TIP_MPA * auto.tip_hold;
         Self {
             auto,
             reach_share: 1.0,
             peel_kpa: PEEL_KPA,
-            tip_mpa: TIP_MPA,
+            tip_mpa,
             peel_layer_mm: 0.1,
             peel_cell_mm: 0.2,
             islands: true,
@@ -253,6 +255,37 @@ pub(crate) fn measure(
     islands: &[IslandStart],
     overhangs: &[Candidate],
 ) -> Quality {
+    measure_with(model, bvh, supports, build, opts, islands, overhangs, None)
+}
+
+/// Where a tip's part would be loaded most without it (see `peel`).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Worst {
+    /// The film's pull over what the part's other tips hold there.
+    pub load: f64,
+    /// The layer and the part there (its number in that layer's scan):
+    /// tips with the same are under the same part at the same layer.
+    pub piece: (usize, u32),
+    /// The pull on the part there, what all its tips hold and what this
+    /// one holds, N.
+    pub force_n: f64,
+    pub holds_n: f64,
+    pub own_n: f64,
+}
+
+/// [`measure`], with `without` as `peel` fills it, for the supports
+/// holding the model in their order.
+#[allow(clippy::too_many_arguments)]
+fn measure_with(
+    model: &Mesh,
+    bvh: &Bvh,
+    supports: &[ParametricSupport],
+    build: &BuildOptions,
+    opts: &QualityOptions,
+    islands: &[IslandStart],
+    overhangs: &[Candidate],
+    without: Option<&mut [Worst]>,
+) -> Quality {
     let mut q = Quality::default();
     let holding: Vec<&ParametricSupport> = supports.iter().filter(|s| holds_model(s)).collect();
     q.supports = holding.len();
@@ -286,8 +319,199 @@ pub(crate) fn measure(
     }
 
     coverage(model, bvh, &holding, opts, islands, overhangs, &mut q);
-    peel(model, islands, &holding, &holds, opts, &mut q);
+    peel(model, islands, &holding, &holds, opts, &mut q, without);
     q
+}
+
+/// How much the model needs each tip, with every tip in place: see
+/// [`tip_needs`].
+pub(crate) struct TipNeeds {
+    /// Per support, 0–1; `None` for one holding no tip of its own (a
+    /// brace).
+    pub need: Vec<Option<f64>>,
+    /// Per place needing support: the tips in its reach, nearest first,
+    /// with their distance (`usize::MAX` for a tip placed by hand), and
+    /// that reach, mm.
+    pub places: Vec<(Vec<(usize, f64)>, f64)>,
+    /// Islands too long for one tip, with two or more under them: those
+    /// tips (two must stay).
+    pub pairs: Vec<Vec<usize>>,
+    /// Per support holding the model: where its part would be loaded most
+    /// without it.
+    pub worst: Vec<Option<Worst>>,
+    /// The check of the whole layout (islands left in mid-air not
+    /// sliced, whatever `opts.islands` says).
+    pub quality: Quality,
+}
+
+/// How much the model needs each tip of `supports` (placed for `model`
+/// as automatic placement with `opts.auto` places them; `island` says
+/// which hold an island's lowest point), 0–1, worked out from what this
+/// check measures, with every tip in place: how close to what the check
+/// allows the model would come without it. The largest of:
+///
+/// * **Island**: 1 for an island's lowest point; without its tip it
+///   starts on the vat film. 1 too for each of the only two tips under an
+///   island too long for one ([`Quality::short_of_tips`]).
+/// * **Reach**: for the places needing support this tip is the nearest
+///   tip to, how far the next nearest stands, as a share of the reach
+///   [`Quality::uncovered`] allows there: 1 where none would be in reach.
+/// * **Film pull**: the worst load the tip's part would put on its other
+///   tips without it (the film's pull over what they hold, as
+///   [`Quality::worst_tip_load`] measures it), as a share of the load
+///   tips are planned to carry (1 over
+///   [`crate::LoadBudget::strength_margin`]): 1 where the others would
+///   carry more, or the tip is its part's only one.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tip_needs(
+    model: &Mesh,
+    bvh: &Bvh,
+    supports: &[ParametricSupport],
+    island: &[bool],
+    build: &BuildOptions,
+    opts: &QualityOptions,
+    islands: &[IslandStart],
+    overhangs: &[Candidate],
+) -> TipNeeds {
+    let mut opts = opts.clone();
+    opts.islands = false;
+    let holding: Vec<usize> = (0..supports.len())
+        .filter(|&i| holds_model(&supports[i]))
+        .collect();
+    let mut without = vec![Worst::default(); holding.len()];
+    let quality = measure_with(
+        model,
+        bvh,
+        supports,
+        build,
+        &opts,
+        islands,
+        overhangs,
+        Some(&mut without),
+    );
+    let a = &opts.auto;
+    let margin = a
+        .budget
+        .map_or(crate::LoadBudget::default().strength_margin, |b| {
+            b.strength_margin
+        })
+        .max(1.0);
+    let mut need: Vec<Option<f64>> = vec![None; supports.len()];
+    let mut worst: Vec<Option<Worst>> = vec![None; supports.len()];
+    for (k, &i) in holding.iter().enumerate() {
+        worst[i] = (without[k].holds_n > 0.0).then_some(without[k]);
+        let pull = (without[k].load * margin).min(1.0);
+        let island = island.get(i).copied().unwrap_or(false);
+        need[i] = Some(if island { 1.0 } else { pull.max(0.0) });
+    }
+    let raise = |i: usize, n: f64, need: &mut [Option<f64>]| {
+        if let Some(m) = &mut need[i] {
+            *m = m.max(n.min(1.0));
+        }
+    };
+    // Places in reach of each tip, as `coverage` reaches them.
+    let foot = PlateContact::of(model);
+    let len = tip_settings(&a.settings).length;
+    let held = |p: Vec3| p.z < len && foot.holds(p, a.overhang_angle_deg, len);
+    let share = a.flat_share.map_or(1.0, |s| s.clamp(0.2, 2.0)).max(1.0);
+    let budget_reach = a.budget.map_or(1.0, |b| b.reach.max(1.0));
+    let cell = (2.0 * a.spacing_mm * share * budget_reach * opts.reach_share)
+        .max(a.min_tip_spacing_mm)
+        .max(0.5);
+    let key = |p: Vec3| {
+        (
+            (p.x / cell).floor() as i64,
+            (p.y / cell).floor() as i64,
+            (p.z / cell).floor() as i64,
+        )
+    };
+    let mut grid: std::collections::HashMap<(i64, i64, i64), Vec<usize>> =
+        std::collections::HashMap::new();
+    let tip = |s: &ParametricSupport| Vec3::new(s.tip[0], s.tip[1], s.tip[2]);
+    for &i in &holding {
+        grid.entry(key(tip(&supports[i]))).or_default().push(i);
+    }
+    let by_hand: Vec<Vec3> = a
+        .held_tips
+        .iter()
+        .map(|&[x, y, z]| Vec3::new(x, y, z))
+        .collect();
+    let mut places = Vec::new();
+    let all = islands
+        .iter()
+        .map(|i| (i.tip, true))
+        .chain(overhangs.iter().map(|c| (*c, false)));
+    for (c, is_island) in all {
+        if held(c.point) {
+            continue;
+        }
+        let reach = if is_island {
+            a.min_tip_spacing_mm.max(0.5)
+        } else {
+            a.spacing_mm * share * budget_reach / c.down.max(0.5)
+        } * opts.reach_share
+            + 1e-6;
+        let r = (reach / cell).ceil() as i64;
+        let (x, y, z) = key(c.point);
+        let mut near: Vec<(usize, f64)> = Vec::new();
+        for dx in -r..=r {
+            for dy in -r..=r {
+                for dz in -r..=r {
+                    if let Some(at) = grid.get(&(x + dx, y + dy, z + dz)) {
+                        near.extend(at.iter().filter_map(|&i| {
+                            let d = (tip(&supports[i]) - c.point).length();
+                            (d <= reach).then_some((i, d))
+                        }));
+                    }
+                }
+            }
+        }
+        near.extend(by_hand.iter().filter_map(|&p| {
+            let d = (p - c.point).length();
+            (d <= reach).then_some((usize::MAX, d))
+        }));
+        if near.is_empty() {
+            continue;
+        }
+        near.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+        if near[0].0 != usize::MAX {
+            let next = near.get(1).map_or(reach, |n| n.1);
+            raise(near[0].0, next / reach, &mut need);
+        }
+        places.push((near, reach));
+    }
+    // Islands too long for one tip, as `coverage` counts their tips.
+    let island_tip = a.island_settings.as_ref().unwrap_or(&a.settings);
+    let d = tip_settings(island_tip).point_diameter.max(0.0);
+    let one = one_tip_holds_mm(std::f64::consts::PI * d * d / 4.0);
+    let mut pairs = Vec::new();
+    for i in islands {
+        let length = i.length_mm();
+        if held(i.tip.point) || length <= one || length > TWO_TIPS_HOLD_MM {
+            continue;
+        }
+        let near: Vec<usize> = holding
+            .iter()
+            .copied()
+            .filter(|&k| (tip(&supports[k]) - i.tip.point).length() <= length / 2.0 + 0.5)
+            .collect();
+        if near.len() < 2 {
+            continue;
+        }
+        if near.len() == 2 {
+            for &k in &near {
+                raise(k, 1.0, &mut need);
+            }
+        }
+        pairs.push(near);
+    }
+    TipNeeds {
+        need,
+        places,
+        pairs,
+        worst,
+        quality,
+    }
 }
 
 /// Places needing support with no tip in reach.
@@ -578,6 +802,11 @@ pub(crate) fn bending_share_at(n: Vec3, settings: &rs_scene::SupportSettings) ->
 
 /// The film's pull on each layer and how the tips under each piece share
 /// it.
+///
+/// With `without` (one entry per tip of `holding`), each tip also gets
+/// the worst load its piece would carry without it: the film's pull on
+/// the piece over what its other tips hold, at the layer where that is
+/// largest (infinite for a piece's only tip); see [`Worst`].
 fn peel(
     model: &Mesh,
     islands: &[IslandStart],
@@ -585,6 +814,7 @@ fn peel(
     holds: &dyn Fn(&ParametricSupport) -> f64,
     opts: &QualityOptions,
     q: &mut Quality,
+    mut without: Option<&mut [Worst]>,
 ) {
     let Some(stack) = LayerStack::new(model, opts.peel_layer_mm, opts.peel_cell_mm, &|| false)
     else {
@@ -595,23 +825,25 @@ fn peel(
     let cell_area = g.cell * g.cell;
     let kpa_to_n = opts.peel_kpa * 1e-3;
     // Tips by the layer their contact is in, lowest first.
-    let mut tips: Vec<(usize, Vec3, f64)> = holding
+    let mut tips: Vec<(usize, Vec3, f64, usize)> = holding
         .iter()
-        .map(|s| {
+        .enumerate()
+        .map(|(i, s)| {
             let p = Vec3::new(s.tip[0], s.tip[1], s.tip[2]);
             // From the first slice at or above the contact, or one just
             // under it: a contact a hair above a slice touches the piece
             // that slice starts.
-            (stack.layer_at(p.z - stack.z_step / 4.0), p, holds(s))
+            (stack.layer_at(p.z - stack.z_step / 4.0), p, holds(s), i)
         })
         .collect();
     tips.sort_by_key(|t| t.0);
     let mut next_tip = 0;
     // Tips not yet found in a piece: tried for a few layers above their
     // own, as the contact is on the underside.
-    let mut pending: Vec<(usize, Vec3, f64)> = Vec::new();
-    // Tips that found their piece: contact point and that piece.
-    let mut attached: Vec<(Vec3, u32)> = Vec::new();
+    let mut pending: Vec<(usize, Vec3, f64, usize)> = Vec::new();
+    // Tips that found their piece: contact point, that piece, which tip
+    // it is and what it holds.
+    let mut attached: Vec<(Vec3, u32, usize, f64)> = Vec::new();
     let reach = 2isize;
     let on_plate = model.bounds().min.z <= PlateContact::ON_PLATE_MM;
 
@@ -777,12 +1009,12 @@ fn peel(
                 pending.push(tips[next_tip]);
                 next_tip += 1;
             }
-            pending.retain(|&(layer, p, holds)| {
+            pending.retain(|&(layer, p, holds, tip)| {
                 if let Some(&(_, id)) = started.iter().find(|s| (s.0 - p).length() < 0.1) {
                     let r = pieces.root(id);
                     pieces.holds_n[r as usize] += holds;
                     pieces.tips[r as usize] += 1;
-                    attached.push((p, id));
+                    attached.push((p, id, tip, holds));
                     return false;
                 }
                 // Within a cell of the contact, the piece it touches;
@@ -794,7 +1026,7 @@ fn peel(
                         let r = pieces.root(id);
                         pieces.holds_n[r as usize] += holds;
                         pieces.tips[r as usize] += 1;
-                        attached.push((p, id));
+                        attached.push((p, id, tip, holds));
                         false
                     }
                     None => k < layer + 4 || open_starts.iter().any(|s| (*s - p).length() < 0.1),
@@ -883,6 +1115,34 @@ fn peel(
                         .filter(|t| pieces.root(t.1) == r)
                         .map(|t| [t.0.x, t.0.y, t.0.z])
                         .collect();
+                }
+            }
+            if let Some(without) = without.as_deref_mut() {
+                for &(_, id, tip, own) in &attached {
+                    let r = pieces.root(id);
+                    if pieces.on_plate[r as usize] {
+                        continue;
+                    }
+                    let Ok(i) = area.binary_search_by_key(&r, |a| a.0) else {
+                        continue;
+                    };
+                    let force = kpa_to_n * area[i].1 as f64 * cell_area;
+                    let all = pieces.holds_n[r as usize];
+                    let rest = all - own;
+                    let load = if rest > 1e-12 {
+                        force / rest
+                    } else {
+                        f64::INFINITY
+                    };
+                    if load > without[tip].load {
+                        without[tip] = Worst {
+                            load,
+                            piece: (k, r),
+                            force_n: force,
+                            holds_n: all,
+                            own_n: own,
+                        };
+                    }
                 }
             }
             q.overloaded_layers += usize::from(overloaded);

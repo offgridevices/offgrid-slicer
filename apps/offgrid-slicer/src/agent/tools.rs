@@ -123,7 +123,7 @@ pub fn catalogue() -> Vec<Tool> {
         },
         Tool {
             name: "get_supports",
-            description: "Supports on the plate: id, model, kind, tip and base (mm), contact_diameter (mm: the tip's size, small for light supports and large for heavy ones); tags (the support's tags, if any); true flags among base_on_model, in_hollow (stands inside a hollow model's cavity), mini, straight, vertical, auto (placed by automatic supports, which a rerun may replace), selected and hidden (not shown, by Show and its filters or a hidden tag). A selected support also has tip_join and base_join, the bends of its skeleton (mm), which, like its tip and base, drag in the 3-D view with the support selection tool.",
+            description: "Supports on the plate: id, model, kind, tip and base (mm), contact_diameter (mm: the tip's size, small for light supports and large for heavy ones); tags (the support's tags, if any); true flags among base_on_model, in_hollow (stands inside a hollow model's cavity), mini, straight, vertical, auto (placed by automatic supports, which a rerun may replace), selected and hidden (not shown, by Show and its filters or a hidden tag); need_pct (automatic supports: how much the model needs the tip, 0-100). A selected support also has tip_join and base_join, the bends of its skeleton (mm), which, like its tip and base, drag in the 3-D view with the support selection tool.",
             schema: obj(
                 json!({
                     "model": {"type": "integer", "description": "Only this model's supports."},
@@ -1936,6 +1936,7 @@ fn state(app: &mut App, ctx: &egui::Context, in_sight: &std::collections::HashSe
     if let Some(c) = crate::support_check::state(app) {
         v["support_check"] = c;
     }
+    v["support_density"] = crate::supports::density_state(app);
     if let Some(why) = outside.refusal() {
         let names = ["-x", "+x", "-y", "+y", "below the plate", "top"];
         v["outside"] = json!({
@@ -2039,6 +2040,10 @@ fn supports(app: &App, p: &Value) -> Value {
             // The tip's contact size, which tells light from heavy supports.
             if let Some(tip) = s.settings.as_ref().and_then(|t| t.tip.as_ref()) {
                 v["contact_diameter"] = json!(round(tip.point_diameter));
+            }
+            // How much the model needs the tip, percent, as placement rated it.
+            if let Some(n) = s.need.filter(|_| s.auto) {
+                v["need_pct"] = json!((n * 100.0).round());
             }
             for (on, k) in [
                 (s.base_on_model, "base_on_model"),

@@ -118,6 +118,9 @@ pub struct AutoUi {
     /// Ultra-light tips steadying steep undersides.
     pub steadying: bool,
     pub steadying_opts: rs_supports::SteadyingOptions,
+    /// Leave out automatic tips the model needs less than this, percent
+    /// (0 keeps every tip); see [`rs_supports::Thinning`].
+    pub keep_needed_above_pct: f64,
 }
 
 impl AutoUi {
@@ -165,6 +168,7 @@ impl AutoUi {
             secondary_opts: o.secondary.unwrap_or_default(),
             steadying: o.steadying.is_some(),
             steadying_opts: o.steadying.unwrap_or_default(),
+            keep_needed_above_pct: 0.0,
         }
     }
 }
@@ -190,6 +194,29 @@ pub struct AutoNotes {
     pub left_out_tips: usize,
     pub left_out: Vec<String>,
     pub other: Vec<String>,
+    /// Tips kept and left out by "Keep tips needed above", every model
+    /// placed together.
+    pub thinning: Option<rs_supports::Thinning>,
+}
+
+impl AutoNotes {
+    /// Add one model's thinning to the total.
+    fn add_thinning(&mut self, t: &rs_supports::Thinning) {
+        let all = self.thinning.get_or_insert_with(|| rs_supports::Thinning {
+            above: t.above,
+            ..Default::default()
+        });
+        all.below += t.below;
+        all.dropped += t.dropped;
+        all.kept_for_reach += t.kept_for_reach;
+        all.kept_for_strength += t.kept_for_strength;
+        all.kept_carrying += t.kept_carrying;
+        for w in &t.why_kept {
+            if !all.why_kept.contains(w) {
+                all.why_kept.push(*w);
+            }
+        }
+    }
 }
 
 pub struct SupportUi {
@@ -239,6 +266,9 @@ pub struct SupportUi {
     pub preset_in_use: Option<String>,
     /// Which size of secondary supports the panel shows.
     secondary_shown: usize,
+    /// Colour supports in the view by how much the model needs each tip
+    /// (a view option: prints them all the same).
+    pub colour_by_need: bool,
     /// The plate grid's lines in the 3-D view, and when they show.
     pub(crate) plate_grid: crate::plate_grid::PlateGrid,
 }
@@ -266,6 +296,7 @@ impl Default for SupportUi {
             hovered: None,
             preset_in_use: Some(SupportPreset::Medium.name().to_string()),
             secondary_shown: 0,
+            colour_by_need: false,
             plate_grid: Default::default(),
             edit: Default::default(),
         }
@@ -1672,6 +1703,7 @@ fn topic(label: &str) -> Option<crate::explain::Topic> {
         "Support overhangs flatter than" => T::OverhangAngle,
         "Plate grid spacing" => T::GridSpacing,
         label => T::Words(match label {
+            "Keep tips needed above" => W::KeepTipsNeededAbove,
             "Brace supports taller than" => {
                 return Some(crate::explain::Topic::BraceSupportsTallerThan);
             }
@@ -1995,6 +2027,7 @@ pub(crate) fn auto_options(app: &App) -> AutoSupportOptions {
     opts.layer_mm = app.resin.normal.layer_height_um / 1000.0;
     // Inside: sealed cavities of a model hollowed elsewhere too.
     opts.support_cavities = a.interior;
+    opts.keep_needed_above = Some((a.keep_needed_above_pct / 100.0).clamp(0.0, 1.0));
     opts
 }
 
@@ -2165,6 +2198,9 @@ fn place_auto(app: &mut App, ctx: &egui::Context, objects: &[u64], follow_up: bo
                         }
                         // Left out on purpose: notes, not tips left out.
                         notes.other.extend(left.notes(&name));
+                    }
+                    if let Some(t) = &r.thinning {
+                        notes.add_thinning(t);
                     }
                     notes.left_out_tips += r.left_out_tips;
                     notes
@@ -2805,6 +2841,12 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
             5.0..=89.0,
             "\u{b0}",
         );
+        need_settings(
+            ui,
+            &mut a.keep_needed_above_pct,
+            &mut s.colour_by_need,
+            &s.auto_notes,
+        );
         crate::explain::on_hover(
             Checkbox::new(&mut a.islands, "Support islands")
                 .searched()
@@ -2953,6 +2995,93 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
         place_auto_again(app);
     }
     raft_section(app, ui, selected);
+}
+
+/// "Keep tips needed above", what the last placement kept and left out,
+/// and colouring supports by need.
+fn need_settings(ui: &mut egui::Ui, pct: &mut f64, colour: &mut bool, notes: &AutoNotes) {
+    use crate::i18n::trf;
+    drag_in(ui, "Keep tips needed above", pct, 1.0, 0.0..=100.0, " %");
+    let checked =
+        |t: &&rs_supports::Thinning| t.why_kept.contains(&rs_supports::Shortfall::CheckFailed);
+    if notes.thinning.as_ref().filter(checked).is_some() {
+        rows::note(
+            ui,
+            tr("Kept every tip: with fewer, the support check found a problem"),
+        );
+    } else if let Some(t) = notes.thinning.as_ref().filter(|t| t.above > 0.0) {
+        let pct = format!("{:.0}", t.above * 100.0);
+        rows::note(
+            ui,
+            &trf(
+                "Left out {} tips needed less than {} %",
+                &[&t.dropped, &pct],
+            ),
+        );
+        let near = t.kept_for_reach + t.kept_carrying;
+        if near > 0 {
+            rows::note(
+                ui,
+                &trf(
+                    "Kept {} needed less: each is the closest tip to a spot that needs one",
+                    &[&near],
+                ),
+            );
+        }
+        if t.kept_for_strength > 0 {
+            let why = t.why_kept.first().map_or("", |w| shortfall_words(*w));
+            rows::note(
+                ui,
+                &trf(
+                    "Kept {} more so the rest still hold: without them {}",
+                    &[&t.kept_for_strength, &tr(why)],
+                ),
+            );
+        }
+    }
+    crate::ui_kit::audit::not_a_setting(
+        Checkbox::new(colour, "Colour supports by need")
+            .searched()
+            .show(ui),
+        "colours supports in the view by how much the model needs them; prints them all the same",
+    );
+    if *colour {
+        crate::ui_kit::NeedScale::show(ui);
+    }
+}
+
+/// "Keep tips needed above", colouring by need and what
+/// the last automatic placement kept and left out, for agents.
+pub(crate) fn density_state(app: &App) -> serde_json::Value {
+    let a = &app.supports.auto;
+    let mut v = serde_json::json!({
+        "keep_needed_above_pct": a.keep_needed_above_pct,
+        "colour_by_need": app.supports.colour_by_need,
+    });
+    if let Some(t) = &app.supports.auto_notes.thinning {
+        v["last_placement"] = serde_json::json!({
+            "above_pct": (t.above * 100.0).round(),
+            "needed_less": t.below,
+            "left_out": t.dropped,
+            "kept_closest_to_a_spot": t.kept_for_reach + t.kept_carrying,
+            "kept_so_the_rest_hold": t.kept_for_strength,
+            "why_kept": t.why_kept.iter().map(|w| shortfall_words(*w)).collect::<Vec<_>>(),
+        });
+    }
+    v
+}
+
+/// Why tips were kept back, in plain words (English, for `tr`).
+pub(crate) fn shortfall_words(s: rs_supports::Shortfall) -> &'static str {
+    use rs_supports::Shortfall as S;
+    match s {
+        S::OutOfReach => "a spot that needs a tip would have none close enough",
+        S::IslandShort => "an island would be longer than its tips can hold",
+        S::NothingHolds => "a part would have nothing holding it",
+        S::Overloaded => "a part would pull harder than its tips hold",
+        S::Margin => "the tips left would carry more of the film's pull than this setting allows",
+        S::CheckFailed => "the support check found a problem",
+    }
 }
 
 /// Whether going from automatic settings `old` to `new` moves automatic

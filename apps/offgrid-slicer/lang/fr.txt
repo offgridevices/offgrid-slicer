@@ -2742,3 +2742,18 @@ Waiting for the printer to answer.	En attente de la réponse de l'imprimante.
 {} h {} m	{} h {} min
 {} m	{} min
 {} of {}	{} sur {}
+Colour supports by need	Colorer les supports selon le besoin
+Every automatic tip is rated by how much the model needs it. Raise this to leave out the tips needed less: fewer supports and marks. Islands, spots with no other tip close enough and tips the part needs to hold on always stay, and the support check must still pass. 0 % keeps every tip	Chaque pointe automatique est notée selon le besoin qu'en a le modèle. Augmentez pour retirer les pointes moins utiles : moins de supports et de marques. Les îlots, les endroits sans autre pointe assez proche et les pointes nécessaires à la tenue de la pièce restent toujours, et la vérification des supports doit toujours réussir. 0 % garde toutes les pointes
+Keep tips needed above	Garder les pointes utiles au-dessus de
+Kept {} more so the rest still hold: without them {}	{} de plus gardées pour que le reste tienne : sans elles {}
+Kept {} needed less: each is the closest tip to a spot that needs one	{} moins utiles gardées : chacune est la pointe la plus proche d'un endroit qui en a besoin
+Left out {} tips needed less than {} %	{} pointes retirées, utiles à moins de {} %
+Needed little	Peu utile
+Needed most	Très utile
+a part would have nothing holding it	une pièce n'aurait rien pour la tenir
+a part would pull harder than its tips hold	une pièce tirerait plus fort que ses pointes ne tiennent
+a spot that needs a tip would have none close enough	un endroit qui a besoin d'une pointe n'en aurait aucune assez proche
+an island would be longer than its tips can hold	un îlot serait plus long que ses pointes ne peuvent tenir
+the support check found a problem	la vérification des supports a trouvé un problème
+the tips left would carry more of the film's pull than this setting allows	les pointes restantes porteraient plus de la traction du film que ce réglage ne le permet
+Kept every tip: with fewer, the support check found a problem	Toutes les pointes gardées : avec moins, la vérification des supports a trouvé un problème

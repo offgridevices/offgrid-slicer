@@ -593,6 +593,28 @@ of any printer. Its `problems` show in the Supports panel and in the
 Preview step's `print_problems`. Parts left in mid-air are found by
 slicing, as before.
 
+Fewer supports where they are not needed: automatic placement rates every
+tip by how much the model needs it, from 0 to 100 %: how close to what the
+support check allows the model would come without it (a spot needing a tip
+left that far from the next one, as a share of the most the check allows;
+or the load on the part's other tips, as a share of what they are planned
+to carry). An island's lowest point is always 100 %. "Keep tips needed
+above" (0 % by default, which keeps every tip) leaves out the tips needed
+less, lowest first, as long as no spot ends up further from a tip, and no
+part's tips carry more, than that share of what the check allows (and
+never worse than with every tip); islands' lowest points always stay, and
+the support check must still pass, or every tip is kept. It is an undo
+step and places automatic supports again. Under it, the panel says how
+many tips were left out and how many were kept back and why. "Colour
+supports by need" (a view option, off by default) colours each automatic
+support from the plain support colour (needed little) to amber (needed
+most), with the key beside it. `set_value` and `click` reach both by name;
+`get_supports` gives each automatic support's `need_pct`, and
+`get_state`'s `support_density` gives `keep_needed_above_pct`,
+`colour_by_need` and, after a placement with a threshold, `last_placement`
+(`above_pct`, `needed_less`, `left_out`, `kept_closest_to_a_spot`,
+`kept_so_the_rest_hold`, `why_kept`).
+
 "Check before printing" in the Preview step has a Repair button under
 each problem it can mend, and "Repair all" when there are several:
 "Remove copied supports" (supports standing exactly on another, which

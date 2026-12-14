@@ -4028,8 +4028,17 @@ impl App {
             .map(|s| crate::support_filters::hidden(self, s))
             .collect();
         let flag = |v: &[bool], i: usize| v.get(i).copied().unwrap_or(false);
+        // Coloured by how much the model needs each tip, where placement
+        // rated it.
+        let need: Vec<Option<f64>> = self
+            .scene
+            .supports
+            .iter()
+            .map(|s| s.need.filter(|_| self.supports.colour_by_need && s.auto))
+            .collect();
         // Supports in the plain colour are drawn merged in groups; the
-        // others (hovered, selected, inside a model) one by one.
+        // others (hovered, selected, inside a model, coloured by need) one
+        // by one.
         let n = self.scene.supports.len();
         let plain: Vec<bool> = (0..n)
             .map(|i| {
@@ -4037,6 +4046,7 @@ impl App {
                     && hovered != Some(i)
                     && !flag(&selected, i)
                     && !flag(&inside, i)
+                    && need.get(i).is_none_or(Option::is_none)
             })
             .collect();
         for mesh in crate::supports::plain_groups(self, &plain) {
@@ -4067,6 +4077,10 @@ impl App {
                 color::support_hover()
             } else if flag(&selected, i) {
                 color::support_selected()
+            } else if flag(&inside, i) {
+                color::SUPPORT_INSIDE
+            } else if let Some(n) = need.get(i).copied().flatten() {
+                color::support_need(n)
             } else {
                 color::SUPPORT_INSIDE
             };

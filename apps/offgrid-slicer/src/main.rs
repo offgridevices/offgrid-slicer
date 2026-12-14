@@ -214,6 +214,8 @@ mod ui_tests_settings_search;
 #[cfg(test)]
 mod ui_tests_sidebar;
 #[cfg(test)]
+mod ui_tests_support_density;
+#[cfg(test)]
 mod ui_tests_support_limits;
 #[cfg(test)]
 mod ui_tests_support_presets;

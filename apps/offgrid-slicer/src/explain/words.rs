@@ -36,6 +36,9 @@ words! {
     SupportOverhangs: "Support overhangs" => "Off: only islands get supports",
     SupportInsideHollowModels: "Support inside hollow models" => "Hold up wide ceilings inside a hollowed model's cavity too; \
                  those supports stand on the cavity floor",
+    KeepTipsNeededAbove: "Keep tips needed above" => "Every automatic tip is rated by how much the model needs it. \
+             Raise this to leave out the tips needed less: fewer supports and marks. Islands, spots with no other tip close enough \
+             and tips the part needs to hold on always stay, and the support check must still pass. 0 % keeps every tip",
     OnlyWherePainted: "Only where painted" => "Automatic supports only where you painted with Paint supports; \
                  a model with nothing painted gets none",
     KeepSupportsPlacedByHand: "Keep supports placed by hand" => "Automatic supports replace only those placed automatically, \

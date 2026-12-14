@@ -2742,3 +2742,18 @@ Waiting for the printer to answer.	Esperando la respuesta de la impresora.
 {} h {} m	{} h {} min
 {} m	{} min
 {} of {}	{} de {}
+Colour supports by need	Colorear soportes según la necesidad
+Every automatic tip is rated by how much the model needs it. Raise this to leave out the tips needed less: fewer supports and marks. Islands, spots with no other tip close enough and tips the part needs to hold on always stay, and the support check must still pass. 0 % keeps every tip	Cada punta automática se valora según cuánto la necesita el modelo. Súbelo para quitar las puntas menos necesarias: menos soportes y marcas. Las islas, los puntos sin otra punta cerca y las puntas que la pieza necesita para sujetarse siempre se quedan, y la comprobación de soportes debe seguir pasando. 0 % conserva todas las puntas
+Keep tips needed above	Conservar puntas necesarias por encima de
+Kept {} more so the rest still hold: without them {}	Se conservan {} más para que el resto aguante: sin ellas {}
+Kept {} needed less: each is the closest tip to a spot that needs one	Se conservan {} menos necesarias: cada una es la punta más cercana a un punto que la necesita
+Left out {} tips needed less than {} %	Se quitaron {} puntas necesarias por debajo del {} %
+Needed little	Poco necesaria
+Needed most	Muy necesaria
+a part would have nothing holding it	una pieza no tendría nada que la sujete
+a part would pull harder than its tips hold	una pieza tiraría más de lo que aguantan sus puntas
+a spot that needs a tip would have none close enough	un punto que necesita una punta no tendría ninguna lo bastante cerca
+an island would be longer than its tips can hold	una isla sería más larga de lo que sus puntas pueden sujetar
+the support check found a problem	la comprobación de soportes encontró un problema
+the tips left would carry more of the film's pull than this setting allows	las puntas restantes soportarían más tirón de la lámina del que permite este ajuste
+Kept every tip: with fewer, the support check found a problem	Se conservan todas las puntas: con menos, la comprobación de soportes encontró un problema

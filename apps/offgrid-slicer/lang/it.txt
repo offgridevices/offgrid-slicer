@@ -2742,3 +2742,18 @@ Waiting for the printer to answer.	In attesa della risposta della stampante.
 {} h {} m	{} h {} min
 {} m	{} min
 {} of {}	{} di {}
+Colour supports by need	Colora i supporti per necessità
+Every automatic tip is rated by how much the model needs it. Raise this to leave out the tips needed less: fewer supports and marks. Islands, spots with no other tip close enough and tips the part needs to hold on always stay, and the support check must still pass. 0 % keeps every tip	Ogni punta automatica è valutata per quanto il modello ne ha bisogno. Alzalo per togliere le punte meno necessarie: meno supporti e segni. Le isole, i punti senza un'altra punta abbastanza vicina e le punte che servono a tenere il pezzo restano sempre, e il controllo dei supporti deve ancora passare. 0 % tiene tutte le punte
+Keep tips needed above	Tieni le punte necessarie sopra
+Kept {} more so the rest still hold: without them {}	Tenute altre {} perché il resto tenga: senza di loro {}
+Kept {} needed less: each is the closest tip to a spot that needs one	Tenute {} meno necessarie: ognuna è la punta più vicina a un punto che ne ha bisogno
+Left out {} tips needed less than {} %	Tolte {} punte necessarie meno del {} %
+Needed little	Poco necessaria
+Needed most	Molto necessaria
+a part would have nothing holding it	un pezzo non avrebbe nulla che lo tenga
+a part would pull harder than its tips hold	un pezzo tirerebbe più di quanto tengono le sue punte
+a spot that needs a tip would have none close enough	un punto che ha bisogno di una punta non ne avrebbe nessuna abbastanza vicina
+an island would be longer than its tips can hold	un'isola sarebbe più lunga di quanto le sue punte possano tenere
+the support check found a problem	il controllo dei supporti ha trovato un problema
+the tips left would carry more of the film's pull than this setting allows	le punte rimaste porterebbero più trazione della pellicola di quanto consenta questa impostazione
+Kept every tip: with fewer, the support check found a problem	Tenute tutte le punte: con meno, il controllo dei supporti ha trovato un problema

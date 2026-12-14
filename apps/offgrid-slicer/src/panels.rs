@@ -430,8 +430,12 @@ pub(crate) fn start_orient(app: &mut App, ctx: &egui::Context, id: u64) {
     } else {
         rs_orient::Method::Search
     };
+    // Each way up is judged by every tip automatic supports would place,
+    // before any are left out by "Keep tips needed above".
+    let mut supports = crate::supports::auto_options(app);
+    supports.keep_needed_above = None;
     let trial = rs_orient::TrialOptions {
-        supports: crate::supports::auto_options(app),
+        supports,
         goal: app.orient.preset,
     };
     let lift_mm = if app.orient.on_supports {

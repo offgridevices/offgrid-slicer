@@ -265,6 +265,7 @@ pub fn stand_on_grid(
         b.kind = s.kind;
         b.extra = s.extra.clone();
         b.auto = s.auto;
+        b.need = s.need;
         supports[c] = b;
         report.branches += 1;
     }
