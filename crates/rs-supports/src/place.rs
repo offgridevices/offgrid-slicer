@@ -571,7 +571,7 @@ pub(crate) fn gap_mini_at(
 /// and four lines from its point to its rim cross nothing.
 pub(crate) fn clear_cone(bvh: &Bvh, p: Vec3, dir: Vec3, length: f64, radius: f64) -> bool {
     let start = p + dir * 0.05;
-    if bvh.contains(start, &mut Vec::new()) {
+    if inside(bvh, start) {
         return false;
     }
     let side = if dir.z.abs() < 0.9 { Vec3::Z } else { Vec3::X };
@@ -582,6 +582,14 @@ pub(crate) fn clear_cone(bvh: &Bvh, p: Vec3, dir: Vec3, length: f64, radius: f64
         let len = to.length();
         bvh.ray_cast(start, to / len, len).is_none()
     })
+}
+
+/// Whether `p` lies inside the model. A point inside a closed model has
+/// the model below it; one with nothing below it down to the plate is
+/// outside, even where a scanned mesh with gaps in its surface lets the
+/// ray of [`Bvh::contains`] slip through and count it in.
+fn inside(bvh: &Bvh, p: Vec3) -> bool {
+    bvh.contains(p, &mut Vec::new()) && bvh.hit_below(p).is_some()
 }
 
 /// A rod of `radius` from `a` to `b` misses the model: its axis and four
@@ -605,6 +613,36 @@ pub(crate) fn clear_rod(bvh: &Bvh, a: Vec3, b: Vec3, radius: f64) -> bool {
 mod tests {
     use super::*;
     use rs_mesh::cuboid;
+
+    /// A stray wall of a scan, its face turned away, makes the spot under
+    /// a roof beside it look inside the model to a single ray; with
+    /// nothing below it the spot is outside and a tip fits there.
+    #[test]
+    fn a_stray_wall_does_not_put_the_spot_under_a_roof_inside_the_model() {
+        let mut model = cuboid(Vec3::new(0.0, 0.0, 10.0), Vec3::new(4.0, 4.0, 11.0));
+        let base = model.positions.len() as u32;
+        model.positions.extend([
+            [8.0, -5.0, 0.0],
+            [8.0, 5.0, 0.0],
+            [8.0, 5.0, 20.0],
+            [8.0, -5.0, 20.0],
+        ]);
+        // Facing +x, so a ray along +x meets its back.
+        model.triangles.push([base, base + 1, base + 2]);
+        model.triangles.push([base, base + 2, base + 3]);
+        let bvh = Bvh::build(&model);
+        let under = Vec3::new(2.0, 2.0, 9.9);
+        assert!(bvh.contains(under, &mut Vec::new()));
+        assert!(!inside(&bvh, under));
+        assert!(inside(&bvh, Vec3::new(2.0, 2.0, 10.5)));
+        assert!(clear_cone(
+            &bvh,
+            Vec3::new(2.0, 2.0, 10.0),
+            -Vec3::Z,
+            3.0,
+            0.65
+        ));
+    }
 
     /// A slot 2.6 mm wide running along x, its ceiling 5.45 mm over a
     /// floor that slopes up 50° across it: too far for a mini, and a
