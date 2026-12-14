@@ -1,14 +1,13 @@
 # OffGrid Slicer
 
-A private resin (MSLA) slicer for Mac and Windows, written in Rust: open a
+A free, open-source resin (MSLA) slicer for Mac and Windows, written in Rust: open a
 model, add supports, hollow it, slice it and send it to the printer.
 
 ## Get the folder
 
 On GitHub, press **Code**, then **Download ZIP**, and unzip it (on
 Windows: right-click the zip, **Properties**, tick **Unblock**, **OK**,
-then **Extract All**). The repository is private: ask its owner to add you
-first.
+then **Extract All**).
 
 ## Install or update on a Mac
 
@@ -101,3 +100,16 @@ no arguments lists its commands. Commands never overwrite an existing file.
 | `crates/rs-printer`, `crates/rs-camera` | Finding printers, sending files, print status, the printer camera |
 | `crates/rs-open-files`, `crates/rs-spacemouse` | Files opened from Finder, 3D mouse input |
 | `tools/` | Helpers for the translations and the printer drawings |
+
+## License
+
+OffGrid Slicer is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version. It is distributed in the hope that it will be useful,
+but without any warranty; see [LICENSE](LICENSE) for the full text.
+
+The bundled font, Archivo, is under the SIL Open Font License
+([assets/fonts/OFL-Archivo.txt](assets/fonts/OFL-Archivo.txt)). The Rust
+libraries the app uses keep their own licenses (MIT, Apache-2.0 and
+similar; see [docs/dependencies.md](docs/dependencies.md)).

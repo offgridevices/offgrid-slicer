@@ -177,7 +177,10 @@ in there too once it is chosen.
   carries) ready; adding the Windows zip to the releases waits for a
   decision.
   See [windows.md](windows.md).
-- **Before the repository goes public:** a licence for the app, and a
-  licence check of the libraries it uses.
+- **Licence:** the app is GPL-3.0-or-later (`LICENSE`). Every library in
+  `Cargo.lock` is under MIT, Apache-2.0, BSD, ISC, Zlib, Unicode or the
+  Unlicense, or offers one of those. egui's built-in fonts add the SIL
+  OFL and the Ubuntu Font Licence. The app and the zips don't yet carry
+  `LICENSE` and the libraries' notices inside them.
 - **Old releases** pile up on the Releases page (one per merge). Clearing
   out old ones is a later step.
