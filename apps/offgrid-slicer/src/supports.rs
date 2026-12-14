@@ -82,8 +82,12 @@ pub struct AutoUi {
     /// Islands smaller than this get no support, mm².
     pub min_island_area_mm2: f64,
     /// Island supports use this preset's shapes (`None`: the same as the
-    /// others).
+    /// others, or sized by the island with `island_by_size`).
     pub island_preset: Option<SupportPreset>,
+    /// Island tips sized by the island's area: the next lighter shape for
+    /// small ones, the next heavier for large ones (when no
+    /// `island_preset` is chosen and supports are not sized by load).
+    pub island_by_size: bool,
     /// Closest two island tips may be, mm.
     pub island_spacing_mm: f64,
     /// Air needed under an overhang for a support, mm.
@@ -136,6 +140,7 @@ impl AutoUi {
             interior: false,
             min_island_area_mm2: o.min_island_area_mm2,
             island_preset: None,
+            island_by_size: o.sizing.as_ref().is_some_and(|z| z.overhang_mm3.is_none()),
             island_spacing_mm: o.min_tip_spacing_mm,
             min_gap_mm: o.min_gap_mm,
             step_mm: o.island_step_mm,
@@ -159,7 +164,7 @@ impl AutoUi {
             by_load: false,
             load_presets: SupportPreset::ALL,
             island_mm2: sizing.island_mm2,
-            load_mm3: sizing.overhang_mm3,
+            load_mm3: sizing.overhang_mm3.unwrap_or_default(),
             secondary: o.secondary.is_some(),
             secondary_opts: o.secondary.unwrap_or_default(),
             steadying: o.steadying.is_some(),
@@ -1975,11 +1980,17 @@ pub(crate) fn auto_options(app: &App) -> AutoSupportOptions {
     opts.support_overhangs = a.overhangs;
     opts.min_island_area_mm2 = a.min_island_area_mm2;
     opts.island_settings = a.island_preset.map(SupportPreset::settings);
-    opts.sizing = a.by_load.then(|| rs_supports::LoadSizing {
-        shapes: a.load_presets.map(SupportPreset::settings),
-        island_mm2: a.island_mm2,
-        overhang_mm3: a.load_mm3,
-    });
+    opts.sizing = if a.by_load {
+        Some(rs_supports::LoadSizing {
+            shapes: a.load_presets.map(SupportPreset::settings),
+            island_mm2: a.island_mm2,
+            overhang_mm3: Some(a.load_mm3),
+        })
+    } else if a.island_by_size && a.island_preset.is_none() {
+        Some(rs_supports::LoadSizing::islands_round(app.supports.preset))
+    } else {
+        None
+    };
     opts.secondary = a.secondary.then(|| a.secondary_opts.clone());
     opts.steadying = a.steadying.then(|| a.steadying_opts.clone());
     opts.min_tip_spacing_mm = a.island_spacing_mm;
@@ -2283,7 +2294,8 @@ fn more_auto_settings(ui: &mut egui::Ui, a: &mut AutoUi, shown: &mut usize) {
         }
         if !a.by_load || hidden {
             rows::choices(ui, "Island supports", |ui| {
-                let r = segmented::toggle(ui, a.island_preset.is_none(), "Same");
+                let by_size = a.island_preset.is_none() && a.island_by_size;
+                let r = segmented::toggle(ui, by_size, "By size");
                 if crate::explain::on_hover(
                     r,
                     crate::explain::Topic::Words(crate::explain::Words::IslandSupports),
@@ -2291,6 +2303,17 @@ fn more_auto_settings(ui: &mut egui::Ui, a: &mut AutoUi, shown: &mut usize) {
                 .clicked()
                 {
                     a.island_preset = None;
+                    a.island_by_size = true;
+                }
+                let r = segmented::toggle(ui, a.island_preset.is_none() && !by_size, "Same");
+                if crate::explain::on_hover(
+                    r,
+                    crate::explain::Topic::Words(crate::explain::Words::IslandSupports),
+                )
+                .clicked()
+                {
+                    a.island_preset = None;
+                    a.island_by_size = false;
                 }
                 for p in SupportPreset::ALL {
                     let r = icons::toggle(

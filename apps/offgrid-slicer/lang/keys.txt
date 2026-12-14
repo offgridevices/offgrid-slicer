@@ -306,6 +306,7 @@ Built-in profiles cannot be deleted
 Built-in profiles cannot be renamed: use Save as
 Button 1 fits the view, button 2 looks from the top
 By its print file
+By size
 CWS file to print over USB
 CWS with slice.conf
 Came off the plate

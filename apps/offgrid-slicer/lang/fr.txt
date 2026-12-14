@@ -274,6 +274,7 @@ Built-in profiles cannot be deleted	Les profils intégrés ne peuvent pas être 
 Built-in profiles cannot be renamed: use Save as	Les profils intégrés ne peuvent pas être renommés : utilisez Enregistrer sous
 Button 1 fits the view, button 2 looks from the top	Le bouton 1 ajuste la vue, le bouton 2 regarde du dessus
 By its print file	Selon son fichier d'impression
+By size	Selon la taille
 CWS file to print over USB	Fichier CWS à imprimer par USB
 CWS with slice.conf	CWS avec slice.conf
 Camera	Caméra
