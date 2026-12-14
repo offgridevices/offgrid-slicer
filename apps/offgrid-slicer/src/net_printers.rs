@@ -140,7 +140,7 @@ pub fn send(app: &mut App) {
     let login = app.settings.prefs.network_printer.clone();
     app.net.status = None;
     app.net.sending = Some(name.clone());
-    app.net.job = Some(Job::spawn("Sending to the printer", &app.ctx, move |ctl| {
+    let job = Job::spawn("Sending to the printer", &app.ctx, move |ctl| {
         Done::Said((|| {
             let brand = login
                 .brand()
@@ -167,7 +167,9 @@ pub fn send(app: &mut App) {
                 e => crate::i18n::trf("Could not send {}: {}", &[&name, &e]),
             })
         })())
-    }));
+    });
+    // A send stopped halfway would leave part of a file on the printer.
+    app.net.job = Some(job.finish_even_if_dropped());
 }
 
 /// Pick up a finished job.
