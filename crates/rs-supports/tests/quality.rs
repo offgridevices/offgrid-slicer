@@ -269,3 +269,41 @@ fn a_tip_a_hair_above_a_slice_holds_the_island_that_slice_starts() {
     let q = check(&model, &tips);
     assert!(q.unheld.is_empty(), "{:?}", q.unheld);
 }
+
+/// A cone hanging point down 5 mm over the plate: its point is thinner
+/// than the check's grid for its first few slices. With automatic
+/// supports it is held; with the tip under its point taken away, the
+/// check still finds the point held by nothing.
+#[test]
+fn a_hanging_point_thinner_than_a_cell_is_held_only_by_its_tip() {
+    let mut cone = rs_mesh::shapes::frustum(15.0, 0.0, 36.0, 64, 0.0);
+    cone.transform(&Mat4::rotation(v(1.0, 0.0, 0.0), PI));
+    let b = cone.bounds();
+    cone.transform(&Mat4::translation(v(0.0, 0.0, 5.0 - b.min.z)));
+    let bvh = Bvh::build(&cone);
+    let opts = AutoSupportOptions::for_preset(SupportPreset::Medium);
+    let cancel = AtomicBool::new(false);
+    let mut placed = auto_supports(&cone, &bvh, None, &opts, &|_| {}, &cancel)
+        .unwrap()
+        .supports;
+    let build = BuildOptions {
+        fallback: opts.settings.clone(),
+        ..BuildOptions::default()
+    };
+    let check = QualityOptions::for_auto(opts);
+    let q = assess(&cone, &bvh, &placed, &build, &check);
+    assert!(q.unheld.is_empty(), "{:?}", q.unheld);
+    let lowest = placed
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.parent_tip_id.is_none())
+        .min_by(|a, b| a.1.tip[2].total_cmp(&b.1.tip[2]))
+        .map(|(i, _)| i)
+        .unwrap();
+    let gone = placed.remove(lowest).id;
+    placed.retain(|s| {
+        s.parent_tip_id.as_deref() != Some(&gone) && s.parent_base_id.as_deref() != Some(&gone)
+    });
+    let q = assess(&cone, &bvh, &placed, &build, &check);
+    assert!(!q.unheld.is_empty(), "the point is held by nothing");
+}

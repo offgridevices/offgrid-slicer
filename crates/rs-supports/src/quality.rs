@@ -276,7 +276,7 @@ pub(crate) fn measure(
     }
 
     coverage(model, bvh, &holding, opts, islands, overhangs, &mut q);
-    peel(model, bvh, islands, &holding, &holds, opts, &mut q);
+    peel(model, islands, &holding, &holds, opts, &mut q);
     q
 }
 
@@ -407,6 +407,10 @@ const RESTS_CELLS: isize = 3;
 /// How far from an island's first point the piece it starts may lie in
 /// the scan's layer, cells.
 const START_CELLS: isize = 5;
+
+/// How far above an island's first point the scan may first see its
+/// piece, mm.
+const START_OPEN_MM: f64 = 1.0;
 
 /// The label in `labels` nearest `p` within `reach` cells (by distance
 /// from cell centre to `p`), if any: a tip on an underside is given to
@@ -566,7 +570,6 @@ pub(crate) fn bending_share_at(n: Vec3, settings: &rs_scene::SupportSettings) ->
 /// it.
 fn peel(
     model: &Mesh,
-    bvh: &Bvh,
     islands: &[IslandStart],
     holding: &[&ParametricSupport],
     holds: &dyn Fn(&ParametricSupport) -> f64,
@@ -606,6 +609,11 @@ fn peel(
     let mut started: Vec<(Vec3, u32)> = Vec::new();
     // Pieces resting on solid too thin for the grid: held.
     let mut resting: Vec<u32> = Vec::new();
+    // Island starts, lowest first, and those no piece has shown up at yet.
+    let mut starts: Vec<Vec3> = islands.iter().map(|i| i.tip.point).collect();
+    starts.sort_by(|a, b| a.z.total_cmp(&b.z));
+    let mut next_start = 0;
+    let mut open_starts: Vec<Vec3> = Vec::new();
     let mut pieces = Pieces {
         parent: Vec::new(),
         holds_n: Vec::new(),
@@ -678,33 +686,40 @@ fn peel(
             // underside joined to the rest in the layer between these) is
             // part of what it rests on: joined to the nearest piece below.
             started.clear();
-            if k > 0 {
+            // Island starts up to this slice (or a hair over it), open
+            // until a piece shows up next to one: an island's thin first
+            // bit may fill no cell for a few slices.
+            let hi = stack.zs[k] + stack.z_step / 4.0;
+            while next_start < starts.len() && starts[next_start].z <= hi {
+                open_starts.push(starts[next_start]);
+                next_start += 1;
+            }
+            open_starts.retain(|p| stack.zs[k] - p.z <= START_OPEN_MM);
+            if k > 0 || !on_plate {
                 let mut born = vec![true; n];
                 for &(id, _) in &joins {
                     born[id as usize] = false;
                 }
                 if born.iter().any(|&b| b) {
-                    let below = &grids[grid_of(k - 1)].0;
-                    let (lo, hi) = (stack.zs[k - 1], stack.zs[k] + stack.z_step / 4.0);
-                    let starts: Vec<Vec3> = islands
-                        .iter()
-                        .map(|i| i.tip.point)
-                        .filter(|p| p.z > lo && p.z <= hi)
-                        .collect();
                     // A new piece with an island's first point next to it is
                     // that island.
                     let mut far_starts = Vec::new();
-                    for &p in &starts {
-                        match nearest_label(here, w, h, g, p, 1) {
-                            Some(id) => born[id as usize] = false,
-                            None => far_starts.push(p),
+                    open_starts.retain(|&p| match nearest_label(here, w, h, g, p, 1) {
+                        Some(id) => {
+                            born[id as usize] = false;
+                            false
                         }
-                    }
+                        None => {
+                            far_starts.push(p);
+                            true
+                        }
+                    });
+                    let below = (k > 0).then(|| &grids[grid_of(k - 1)].0);
                     for c in stack.filled[k].ones() {
                         let id = here[c] as usize;
-                        if !born[id] {
+                        let Some(below) = below.filter(|_| born[id]) else {
                             continue;
-                        }
+                        };
                         let (i, j) = (c % w, c / w);
                         let p = Vec3::new(
                             g.x0 + (i as f64 + 0.5) * g.cell,
@@ -733,22 +748,15 @@ fn peel(
                         if let Some(id) = nearest_label(&unmatched, w, h, g, p, START_CELLS) {
                             started.push((p, first + id));
                             born[id as usize] = false;
+                            open_starts.retain(|&q| q != p);
                         }
                     }
-                    // Still alone: an island only if slicing this layer
-                    // exactly says so (else it rests on solid too thin
-                    // for the grid, held as the printed layers are).
-                    if born.iter().any(|&b| b) {
-                        let exact = stack.islands(k, model, bvh);
-                        let mut island = vec![false; n];
-                        for st in &exact {
-                            if let Some(id) = nearest_label(here, w, h, g, st.tip.point, 1) {
-                                island[id as usize] = true;
-                            }
-                        }
-                        for id in (0..n).filter(|&id| born[id] && !island[id]) {
-                            resting.push(first + id as u32);
-                        }
+                    // Still alone: the island finder, at the printer's
+                    // layers on a finer grid, finds no island starting
+                    // here, so it rests on solid too thin for this scan's
+                    // grid, held as the printed layers are.
+                    for id in (0..n).filter(|&id| born[id]) {
+                        resting.push(first + id as u32);
                     }
                 }
             }
@@ -775,7 +783,7 @@ fn peel(
                         pieces.tips[r as usize] += 1;
                         false
                     }
-                    None => k < layer + 4,
+                    None => k < layer + 4 || open_starts.iter().any(|s| (*s - p).length() < 0.1),
                 }
             });
             // Area per piece of the model (joined across layers) in this
@@ -821,6 +829,17 @@ fn peel(
                     stack.zs[k],
                 ];
                 if holds <= 0.0 && resting.iter().any(|&p| pieces.root(p) == r) {
+                    continue;
+                }
+                // A tip close by still finding its piece: judged once it
+                // has.
+                let c = Vec3::new(centre[0], centre[1], centre[2]);
+                if holds <= 0.0
+                    && pending.iter().any(|t| {
+                        Vec3::new(t.1.x - c.x, t.1.y - c.y, 0.0).length()
+                            <= START_CELLS as f64 * g.cell
+                    })
+                {
                     continue;
                 }
                 if holds <= 0.0 {
