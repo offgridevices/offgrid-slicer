@@ -807,6 +807,14 @@ fn place(
                 opts.max_lean_deg,
                 opts.plate_mm,
             )
+            .or_else(|| {
+                // An island just above the model: a mini across the gap.
+                island
+                    .then(|| {
+                        crate::place::gap_mini_at(c, object_id.clone(), settings, room, room_bvh)
+                    })
+                    .flatten()
+            })
             .map(|s| (s, kind, class))
         })
         .collect();
@@ -2176,6 +2184,45 @@ mod tests {
                 "{a:?}"
             );
         }
+    }
+
+    /// An island 0.3 mm over a ledge, too close even for a mini of the
+    /// usual length, gets a mini across the gap: without it the island
+    /// would start on the vat film.
+    #[test]
+    fn island_just_above_the_model_gets_a_mini_across_the_gap() {
+        let mut model = cuboid(Vec3::new(-5.0, -5.0, 0.0), Vec3::new(10.0, 10.0, 4.0));
+        model.append(&cuboid(Vec3::new(0.0, 0.0, 4.3), Vec3::new(4.0, 4.0, 6.0)));
+        let opts = AutoSupportOptions::for_preset(SupportPreset::Medium);
+        let r = run(&model, &opts);
+        assert!(r.left_out.is_empty(), "{:?}", r.left_out);
+        assert!(!r.supports.is_empty());
+        for s in &r.supports {
+            assert!(
+                s.mini && s.base_on_model && (s.base[2] - 4.0).abs() < 1e-6,
+                "{s:?}"
+            );
+            let m = crate::build_support_mesh(s, &crate::BuildOptions::default());
+            let a = rs_mesh::analyze(&m);
+            assert_eq!(
+                (a.open_edges, a.non_manifold_edges, a.inconsistent_edges),
+                (0, 0, 0),
+                "{a:?}"
+            );
+        }
+        let bvh = Bvh::build(&model);
+        let check = crate::QualityOptions::for_auto(opts);
+        let q = crate::assess(
+            &model,
+            &bvh,
+            &r.supports,
+            &crate::BuildOptions::default(),
+            &check,
+        );
+        assert!(
+            q.islands_left == 0 && q.uncovered.is_empty() && q.unheld.is_empty(),
+            "{q:?}"
+        );
     }
 
     #[test]

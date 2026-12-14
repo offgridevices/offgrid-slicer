@@ -516,6 +516,40 @@ pub fn mini_support_at(
     })
 }
 
+/// Thinnest gap a mini support crosses under an island, mm: one layer
+/// joins on its own.
+pub const MIN_GAP_MINI_MM: f64 = 0.05;
+
+/// A mini support under an island too close above the model for anything
+/// else: across a gap thinner than [`MIN_MINI_LENGTH_MM`] (and at least
+/// [`MIN_GAP_MINI_MM`]) straight down to the model. Without it the island
+/// starts on the vat film, a gap that thin does not close as the island
+/// prints, and the island is lost. `None` when no surface facing up is that
+/// close below, or the way down crosses the model.
+pub(crate) fn gap_mini_at(
+    c: Candidate,
+    object_id: Option<String>,
+    settings: &SupportSettings,
+    model: &Mesh,
+    bvh: &Bvh,
+) -> Option<ParametricSupport> {
+    let n = c.normal;
+    let s = mini_support_at(
+        [c.point.x, c.point.y, c.point.z],
+        [n.x, n.y, n.z],
+        object_id,
+        settings.clone(),
+        model,
+        bvh,
+        MIN_MINI_LENGTH_MM,
+    )?;
+    let v = |p: [f64; 3]| Vec3::new(p[0], p[1], p[2]);
+    let (tip, base) = (v(s.tip), v(s.base));
+    let gap = (tip - base).length();
+    let mid = (tip + base) * 0.5;
+    (gap >= MIN_GAP_MINI_MM && !bvh.contains(mid, &mut Vec::new())).then_some(s)
+}
+
 /// A tip's contact cone from `p` along `dir` for `length`, widening to
 /// `radius`, stays out of the model: it starts just off the surface
 /// outside the model (a cone wholly inside crosses no face), and its axis
