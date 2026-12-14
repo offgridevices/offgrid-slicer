@@ -113,8 +113,11 @@ pub(crate) fn run_trial(
     let (r, quality) = if check {
         // Islands left in mid-air are left out: rare after automatic
         // supports, and the slowest part of the check.
+        // Each orientation is scored by its supports as placed, before
+        // any repair after the check.
         let mut q = QualityOptions::for_auto(supports);
         q.islands = false;
+        q.repair = false;
         let (r, quality) =
             auto_supports_checked(&placed, &bvh, None, None, &q, &build, &|_| {}, cancel).ok()?;
         (r, Some(quality))

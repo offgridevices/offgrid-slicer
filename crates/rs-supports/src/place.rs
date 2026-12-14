@@ -34,8 +34,9 @@ pub(crate) fn blend_down(n: Vec3, angle: f64) -> Vec3 {
 
 /// A support for a tip at `c`: its contact cone along the surface normal
 /// if that is clear of the model, else straight down, else down tipped 30°
-/// in eight directions, else a mini support to the model just below
-/// (within twice the tip length). `None` when nothing fits. With
+/// in eight directions (on the model below, with its foot straight down
+/// when one along the surface there has no room), else a mini support to
+/// the model just below (within twice the tip length). `None` when nothing fits. With
 /// `max_lean_deg`, a shaft that would stand on the model leans around it
 /// to the plate instead when it can ([`route_to_plate`]), its base kept on
 /// a `plate_mm` plate when given. One standing on the plate whose shaft or
@@ -120,6 +121,20 @@ pub(crate) fn place_tip(
     // Standing as it falls from any tip direction with room: on the plate,
     // or on the model below with room for its foot.
     if let Some(s) = dirs.iter().map(|&n| at(n)).find(|s| fits(s)) {
+        return Some(s);
+    }
+    // On the model below in a narrow place, where a foot along a sloping
+    // floor runs into a wall: its foot straight down instead.
+    if let Some(s) = dirs
+        .iter()
+        .map(|&n| at(n))
+        .filter(|s| s.base_on_model)
+        .map(|s| ParametricSupport {
+            base_normal: [0.0, 0.0, 1.0],
+            ..s
+        })
+        .find(|s| fits(s))
+    {
         return Some(s);
     }
     // Too close to the model below for a shaft and foot, or no way down
@@ -590,6 +605,37 @@ pub(crate) fn clear_rod(bvh: &Bvh, a: Vec3, b: Vec3, radius: f64) -> bool {
 mod tests {
     use super::*;
     use rs_mesh::cuboid;
+
+    /// A slot 2.6 mm wide running along x, its ceiling 5.45 mm over a
+    /// floor that slopes up 50° across it: too far for a mini, and a
+    /// foot along the sloping floor runs into the slot's wall.
+    #[test]
+    fn a_support_in_a_narrow_slot_stands_on_its_floor_with_its_foot_straight_down() {
+        let outer = vec![[-6.0, 0.0], [6.0, 0.0], [6.0, 22.0], [-6.0, 22.0]];
+        let rise = 2.6 * 50f64.to_radians().tan();
+        let slot = vec![[-1.3, 10.0], [1.3, 10.0 + rise], [1.3, 17.0], [-1.3, 17.0]];
+        let mut m = rs_mesh::shapes::extrude(&[outer, slot], 20.0);
+        m.transform(&rs_mesh::Mat4::rotation(
+            Vec3::X,
+            std::f64::consts::FRAC_PI_2,
+        ));
+        m.transform(&rs_mesh::Mat4::rotation(
+            Vec3::Z,
+            std::f64::consts::FRAC_PI_2,
+        ));
+        let bvh = Bvh::build(&m);
+        let c = Candidate::on_surface(Vec3::new(10.0, 0.0, 17.0), -Vec3::Z);
+        let settings = SupportPreset::Medium.settings();
+        let s = place_tip(c, None, &settings, &m, &bvh, None, None).expect("a support fits");
+        assert!(!s.mini && s.base_on_model, "{s:?}");
+        assert_eq!(s.base_normal, [0.0, 0.0, 1.0]);
+        assert!(
+            (s.base[2] - (10.0 + rise / 2.0)).abs() < 0.05,
+            "{:?}",
+            s.base
+        );
+        assert!(support_fits(&s, &bvh, None));
+    }
 
     #[test]
     fn mini_lands_on_the_model_below() {
