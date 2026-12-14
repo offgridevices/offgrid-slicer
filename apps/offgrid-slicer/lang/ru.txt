@@ -274,7 +274,6 @@ Built-in profiles cannot be deleted	Встроенные профили нель
 Built-in profiles cannot be renamed: use Save as	Встроенные профили нельзя переименовать: используйте «Сохранить как»
 Button 1 fits the view, button 2 looks from the top	Кнопка 1 вписывает вид, кнопка 2 показывает сверху
 By its print file	По файлу печати
-By size	По размеру
 CWS file to print over USB	Файл CWS для печати по USB
 CWS with slice.conf	CWS со slice.conf
 Camera	Камера
@@ -1470,7 +1469,6 @@ Round pixels	Круглые пиксели
 Row {} column {}: {}. Every area is measured: Save the printer to keep them.	Строка {} столбец {}: {}. Все области измерены: сохраните принтер, чтобы их сохранить.
 Row {} column {}: {}. Now the next area.	Строка {} столбец {}: {}. Теперь следующая область.
 Runs {} in the source folder	Запускает {} в папке с исходниками
-Same	Те же
 Sans	Без засечек
 Save	Сохранить
 Save as makes the profile for the printer in use	«Сохранить как» создаёт профиль для текущего принтера
@@ -2560,7 +2558,7 @@ An overhang support holding at least this much model (by volume) gets the medium
 An overhang support holding at least this much model (by volume) gets the large load's type.	Поддержка свеса, которая держит не меньше этого объёма модели, получает тип большой нагрузки.
 Load	Нагрузка
 The support type for each load: what a support holds, small, medium or large, picks Light, Medium or Heavy.	Тип поддержки для каждой нагрузки: то, что держит поддержка, — малое, среднее или большое — выбирает «Лёгкая», «Средняя» или «Тяжёлая».
-The support type under islands, the parts that start in mid-air: the same as the rest, or Light, Medium or Heavy.	Тип поддержки под островами — частями, которые начинаются в воздухе: как у остальных или «Лёгкая», «Средняя», «Тяжёлая».
+The support type under islands, the parts that start in mid-air. Automatic: small islands get the next lighter tips, the rest the same as the others. Or always Light, Medium or Heavy.	Тип поддержек под островами — частями, которые начинаются в воздухе. Автоматически: маленькие острова получают на ступень более лёгкие кончики, остальные — такие же, как прочие. Или всегда Лёгкие, Средние или Тяжёлые.
 Islands whose part grows to this size get extra tips under them.	Острова, чья часть дорастает до этого размера, получают дополнительные кончики снизу.
 How far up from where an island starts its part is weighed, to judge how heavy it gets.	На какую высоту от начала острова взвешивается его часть, чтобы оценить, насколько она тяжела.
 An island's part at least this big (by volume) gets this size's extra tips.	Часть острова не меньше этого размера (по объёму) получает дополнительные кончики этого размера.

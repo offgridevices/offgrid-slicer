@@ -306,7 +306,6 @@ Built-in profiles cannot be deleted
 Built-in profiles cannot be renamed: use Save as
 Button 1 fits the view, button 2 looks from the top
 By its print file
-By size
 CWS file to print over USB
 CWS with slice.conf
 Came off the plate
@@ -1775,7 +1774,6 @@ Round pixels
 Row {} column {}: {}. Every area is measured: Save the printer to keep them.
 Row {} column {}: {}. Now the next area.
 Runs {} in the source folder
-Same
 Same as the preset
 Sans
 Save
@@ -2227,7 +2225,7 @@ The size of the grid the hollowing works on. Smaller follows the shape more clos
 The source folder has {} change(s) newer than this version
 The support type each part of a painted area gets: the outline, where the area starts, and the inside.
 The support type for each load: what a support holds, small, medium or large, picks Light, Medium or Heavy.
-The support type under islands, the parts that start in mid-air: the same as the rest, or Light, Medium or Heavy.
+The support type under islands, the parts that start in mid-air. Automatic: small islands get the next lighter tips, the rest the same as the others. Or always Light, Medium or Heavy.
 The support would run into the model or leave the plate here
 The supports routed again are selected
 The tools on the left: drag its edge to resize it

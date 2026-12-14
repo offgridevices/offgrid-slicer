@@ -274,7 +274,6 @@ Built-in profiles cannot be deleted	Les profils intégrés ne peuvent pas être 
 Built-in profiles cannot be renamed: use Save as	Les profils intégrés ne peuvent pas être renommés : utilisez Enregistrer sous
 Button 1 fits the view, button 2 looks from the top	Le bouton 1 ajuste la vue, le bouton 2 regarde du dessus
 By its print file	Selon son fichier d'impression
-By size	Selon la taille
 CWS file to print over USB	Fichier CWS à imprimer par USB
 CWS with slice.conf	CWS avec slice.conf
 Camera	Caméra
@@ -1470,7 +1469,6 @@ Round pixels	Pixels arrondis
 Row {} column {}: {}. Every area is measured: Save the printer to keep them.	Ligne {} colonne {} : {}. Toutes les zones sont mesurées : enregistrez l'imprimante pour les garder.
 Row {} column {}: {}. Now the next area.	Ligne {} colonne {} : {}. Maintenant la zone suivante.
 Runs {} in the source folder	Exécute {} dans le dossier source
-Same	Identique
 Sans	Sans
 Save	Enregistrer
 Save as makes the profile for the printer in use	Enregistrer sous crée le profil pour l'imprimante utilisée
@@ -2560,7 +2558,7 @@ An overhang support holding at least this much model (by volume) gets the medium
 An overhang support holding at least this much model (by volume) gets the large load's type.	Un support de surplomb qui porte au moins autant de modèle (en volume) reçoit le type de la charge importante.
 Load	Charge
 The support type for each load: what a support holds, small, medium or large, picks Light, Medium or Heavy.	Le type de support pour chaque charge : ce que porte un support, petit, moyen ou grand, choisit Léger, Moyen ou Lourd.
-The support type under islands, the parts that start in mid-air: the same as the rest, or Light, Medium or Heavy.	Le type de support sous les îlots, les parties qui commencent dans le vide : le même que le reste, ou Léger, Moyen ou Lourd.
+The support type under islands, the parts that start in mid-air. Automatic: small islands get the next lighter tips, the rest the same as the others. Or always Light, Medium or Heavy.	Le type de support sous les îlots, les parties qui commencent dans le vide. Automatique : les petits îlots reçoivent les pointes un cran plus légères, le reste les mêmes que les autres. Ou toujours Léger, Moyen ou Lourd.
 Islands whose part grows to this size get extra tips under them.	Les îlots dont la partie atteint cette taille reçoivent des pointes supplémentaires dessous.
 How far up from where an island starts its part is weighed, to judge how heavy it gets.	Jusqu'à quelle hauteur au-dessus du début d'un îlot sa partie est pesée, pour juger de son poids.
 An island's part at least this big (by volume) gets this size's extra tips.	La partie d'un îlot d'au moins cette taille (en volume) reçoit les pointes supplémentaires de cette taille.

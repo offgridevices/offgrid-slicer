@@ -274,7 +274,6 @@ Built-in profiles cannot be deleted	Integrierte Profile können nicht gelöscht 
 Built-in profiles cannot be renamed: use Save as	Integrierte Profile lassen sich nicht umbenennen: Verwende „Speichern unter“
 Button 1 fits the view, button 2 looks from the top	Taste 1 passt die Ansicht an, Taste 2 zeigt von oben
 By its print file	Nach der Druckdatei
-By size	Nach Größe
 CWS file to print over USB	CWS-Datei zum Drucken über USB
 CWS with slice.conf	CWS mit slice.conf
 Camera	Kamera
@@ -1470,7 +1469,6 @@ Round pixels	Runde Pixel
 Row {} column {}: {}. Every area is measured: Save the printer to keep them.	Zeile {} Spalte {}: {}. Alle Bereiche sind gemessen: Speichern Sie den Drucker, um sie zu behalten.
 Row {} column {}: {}. Now the next area.	Zeile {} Spalte {}: {}. Jetzt der nächste Bereich.
 Runs {} in the source folder	Führt {} im Quellordner aus
-Same	Gleich
 Sans	Sans
 Save	Speichern
 Save as makes the profile for the printer in use	Speichern unter legt das Profil für den verwendeten Drucker an
@@ -2560,7 +2558,7 @@ An overhang support holding at least this much model (by volume) gets the medium
 An overhang support holding at least this much model (by volume) gets the large load's type.	Eine Überhangstütze, die mindestens so viel Modell trägt (nach Volumen), bekommt den Typ der großen Last.
 Load	Last
 The support type for each load: what a support holds, small, medium or large, picks Light, Medium or Heavy.	Der Stützentyp für jede Last: Was eine Stütze trägt, klein, mittel oder groß, wählt Leicht, Mittel oder Schwer.
-The support type under islands, the parts that start in mid-air: the same as the rest, or Light, Medium or Heavy.	Der Stützentyp unter Inseln, den Teilen, die in der Luft beginnen: wie der Rest oder Leicht, Mittel oder Schwer.
+The support type under islands, the parts that start in mid-air. Automatic: small islands get the next lighter tips, the rest the same as the others. Or always Light, Medium or Heavy.	Der Stützentyp unter Inseln, den Teilen, die in der Luft beginnen. Automatisch: Kleine Inseln bekommen die nächstleichteren Spitzen, der Rest dieselben wie die übrigen. Oder immer Leicht, Mittel oder Schwer.
 Islands whose part grows to this size get extra tips under them.	Inseln, deren Teil bis zu dieser Größe wächst, bekommen zusätzliche Spitzen darunter.
 How far up from where an island starts its part is weighed, to judge how heavy it gets.	Wie weit über dem Beginn einer Insel ihr Teil gewogen wird, um zu beurteilen, wie schwer er wird.
 An island's part at least this big (by volume) gets this size's extra tips.	Der Teil einer Insel ab dieser Größe (nach Volumen) bekommt die zusätzlichen Spitzen dieser Größe.

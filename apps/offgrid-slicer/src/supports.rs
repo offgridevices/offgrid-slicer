@@ -81,13 +81,10 @@ pub struct AutoUi {
     pub overhangs: bool,
     /// Islands smaller than this get no support, mm².
     pub min_island_area_mm2: f64,
-    /// Island supports use this preset's shapes (`None`: the same as the
-    /// others, or sized by the island with `island_by_size`).
+    /// Island supports use this preset's shapes (`None`: automatic, sized
+    /// by the island's area round the preset, see
+    /// [`rs_supports::LoadSizing::islands_round`]).
     pub island_preset: Option<SupportPreset>,
-    /// Island tips sized by the island's area: the next lighter shape for
-    /// small ones, the next heavier for large ones (when no
-    /// `island_preset` is chosen and supports are not sized by load).
-    pub island_by_size: bool,
     /// Closest two island tips may be, mm.
     pub island_spacing_mm: f64,
     /// Air needed under an overhang for a support, mm.
@@ -140,7 +137,6 @@ impl AutoUi {
             interior: false,
             min_island_area_mm2: o.min_island_area_mm2,
             island_preset: None,
-            island_by_size: o.sizing.as_ref().is_some_and(|z| z.overhang_mm3.is_none()),
             island_spacing_mm: o.min_tip_spacing_mm,
             min_gap_mm: o.min_gap_mm,
             step_mm: o.island_step_mm,
@@ -1986,7 +1982,7 @@ pub(crate) fn auto_options(app: &App) -> AutoSupportOptions {
             island_mm2: a.island_mm2,
             overhang_mm3: Some(a.load_mm3),
         })
-    } else if a.island_by_size && a.island_preset.is_none() {
+    } else if a.island_preset.is_none() {
         Some(rs_supports::LoadSizing::islands_round(app.supports.preset))
     } else {
         None
@@ -2294,8 +2290,7 @@ fn more_auto_settings(ui: &mut egui::Ui, a: &mut AutoUi, shown: &mut usize) {
         }
         if !a.by_load || hidden {
             rows::choices(ui, "Island supports", |ui| {
-                let by_size = a.island_preset.is_none() && a.island_by_size;
-                let r = segmented::toggle(ui, by_size, "By size");
+                let r = segmented::toggle(ui, a.island_preset.is_none(), "Automatic");
                 if crate::explain::on_hover(
                     r,
                     crate::explain::Topic::Words(crate::explain::Words::IslandSupports),
@@ -2303,17 +2298,6 @@ fn more_auto_settings(ui: &mut egui::Ui, a: &mut AutoUi, shown: &mut usize) {
                 .clicked()
                 {
                     a.island_preset = None;
-                    a.island_by_size = true;
-                }
-                let r = segmented::toggle(ui, a.island_preset.is_none() && !by_size, "Same");
-                if crate::explain::on_hover(
-                    r,
-                    crate::explain::Topic::Words(crate::explain::Words::IslandSupports),
-                )
-                .clicked()
-                {
-                    a.island_preset = None;
-                    a.island_by_size = false;
                 }
                 for p in SupportPreset::ALL {
                     let r = icons::toggle(
