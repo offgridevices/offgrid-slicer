@@ -274,6 +274,7 @@ Built-in profiles cannot be deleted	Integrierte Profile können nicht gelöscht 
 Built-in profiles cannot be renamed: use Save as	Integrierte Profile lassen sich nicht umbenennen: Verwende „Speichern unter“
 Button 1 fits the view, button 2 looks from the top	Taste 1 passt die Ansicht an, Taste 2 zeigt von oben
 By its print file	Nach der Druckdatei
+By size	Nach Größe
 CWS file to print over USB	CWS-Datei zum Drucken über USB
 CWS with slice.conf	CWS mit slice.conf
 Camera	Kamera

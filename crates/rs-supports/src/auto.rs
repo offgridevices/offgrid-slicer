@@ -128,12 +128,13 @@ pub const FLAT_SHARE: f64 = 0.6;
 impl AutoSupportOptions {
     /// Defaults for a preset: light supports sparse, heavy ones dense.
     ///
-    /// Tips stand on an even pattern (under flat roofs [`FLAT_SHARE`] as
-    /// far apart: 1.8 mm for Medium), with more
-    /// under heavy islands and a few steadying steep undersides; the
-    /// supports standing on the plate gather at the nodes of a 5 mm grid
-    /// fixed to the model, one braced column per node; and where a part's
-    /// tips would not hold the film's pull, the load budget adds tips.
+    /// Tips stand on an even pattern (under broad undersides [`FLAT_SHARE`]
+    /// as far apart: 1.8 mm for Medium when flat, further as they tilt),
+    /// with a few steadying steep undersides; island tips are sized by the
+    /// island's area ([`LoadSizing::islands_round`]); the supports standing
+    /// on the plate gather at the nodes of a 5 mm grid fixed to the model,
+    /// one braced column per node; and where a part's tips would not hold
+    /// the film's pull, the load budget adds tips.
     pub fn for_preset(preset: SupportPreset) -> Self {
         let (spacing, min_tip, tip_mm2) = match preset {
             SupportPreset::Light => (3.6, 1.5, 24.0),
@@ -158,12 +159,12 @@ impl AutoSupportOptions {
             grid_mm: Some(5.0),
             flat_share: Some(FLAT_SHARE),
             brace_above_mm: Some(2.0),
-            sizing: None,
+            sizing: Some(LoadSizing::islands_round(preset)),
             budget: Some(LoadBudget {
                 by_area: false,
                 ..LoadBudget::with_tip_mm2(tip_mm2)
             }),
-            secondary: Some(SecondaryOptions::default()),
+            secondary: None,
             steadying: Some(SteadyingOptions::default()),
             held_tips: Vec::new(),
             support_cavities: false,
@@ -188,8 +189,9 @@ pub struct LoadSizing {
     /// large, mm² (default 2.4 and 3.2).
     pub island_mm2: [f64; 2],
     /// Overhang tips carrying at least this much model are medium, then
-    /// large, mm³.
-    pub overhang_mm3: [f64; 2],
+    /// large, mm³; `None`: overhang tips keep the support settings, and
+    /// only islands are sized.
+    pub overhang_mm3: Option<[f64; 2]>,
 }
 
 impl Default for LoadSizing {
@@ -197,7 +199,27 @@ impl Default for LoadSizing {
         Self {
             shapes: SupportPreset::ALL.map(SupportPreset::settings),
             island_mm2: [2.4, 3.2],
-            overhang_mm3: [150.0, 400.0],
+            overhang_mm3: Some([150.0, 400.0]),
+        }
+    }
+}
+
+impl LoadSizing {
+    /// Islands sized by their area round `preset`: small ones (under
+    /// 2.4 mm² in their first layer) get the next lighter shape, the rest
+    /// the preset's; overhang tips keep the support settings. (A heavier
+    /// tip's wide cone would reach past a large island into the model
+    /// round it.)
+    pub fn islands_round(preset: SupportPreset) -> Self {
+        use SupportPreset::{Heavy, Light, Medium};
+        let around = match preset {
+            Light | Medium => [Light, preset, preset],
+            Heavy => [Medium, Heavy, Heavy],
+        };
+        Self {
+            shapes: around.map(SupportPreset::settings),
+            overhang_mm3: None,
+            ..Self::default()
         }
     }
 }
@@ -542,9 +564,13 @@ fn place(
         {
             continue;
         }
+        // The spacing less one contact's width apart, the contacts never
+        // touching: a short island's far end is often closer than the
+        // spacing, yet two contacts there hold it.
+        let apart = (spacing - d).max(d + 0.4);
         if let Some(far) = island
             .far
-            .filter(|f| (f.point - c.point).length() >= spacing && !held_by_hand(f) && open(f))
+            .filter(|f| (f.point - c.point).length() >= apart && !held_by_hand(f) && open(f))
         {
             kept.insert(far.point);
             chosen.push((far, Kind::Secondary, class));
@@ -577,8 +603,10 @@ fn place(
             ));
         }
     }
-    // Spacing holds per plate area: tips on a slope sit further apart
-    // along it (up to twice the spacing at 60° from straight down).
+    // Under broad undersides, tips stand the flat spacing apart, further
+    // as they tilt ([`tilt_spread`]); elsewhere spacing holds per plate
+    // area: tips on a slope sit further apart along it (up to twice the
+    // spacing at 60° from straight down).
     let large = opts.flat_share.map(|_| {
         let pitch = opts.island_step_mm.max(0.01) * candidate_square(opts) as f64;
         large_flat(&overhangs, opts.spacing_mm, pitch, model.bounds().min)
@@ -587,7 +615,11 @@ fn place(
     let mut on_flats = 0;
     let flat_at = |k: usize| large.as_ref().is_some_and(|l| l[k]);
     let spacing_at = |k: usize, c: &Candidate| {
-        opts.spacing_mm / c.down.max(0.5) * if flat_at(k) { share } else { 1.0 }
+        if flat_at(k) {
+            opts.spacing_mm * share * tilt_spread(c.down)
+        } else {
+            opts.spacing_mm / c.down.max(0.5)
+        }
     };
     // Spaced evenly, unless the budget counts overhang tips by area.
     if !opts.budget.as_ref().is_some_and(|b| b.by_area) {
@@ -636,9 +668,14 @@ fn place(
         let fixed: Vec<(rs_mesh::Vec3, crate::budget::Load)> = chosen
             .iter()
             .map(|c| {
-                let settings = match (c.1, &opts.steadying) {
-                    (Kind::Overhang, _) => &opts.settings,
-                    (Kind::Steadying, Some(st)) => &st.settings,
+                let settings = match (c.1, &opts.steadying, &opts.sizing) {
+                    (Kind::Overhang, _, _) => &opts.settings,
+                    (Kind::Steadying, Some(st), _) => &st.settings,
+                    (_, _, Some(z))
+                        if opts.island_settings.is_none() || z.overhang_mm3.is_some() =>
+                    {
+                        &z.shapes[c.2]
+                    }
                     _ => island_settings,
                 };
                 (c.0.point, load(c.0.normal, settings))
@@ -730,7 +767,8 @@ fn place(
     if stop() {
         return Err(AutoSupportError::Cancelled);
     }
-    if let (Some(sizing), Some(stack)) = (&opts.sizing, &stack) {
+    if let (Some(limits), Some(stack)) = (opts.sizing.as_ref().and_then(|z| z.overhang_mm3), &stack)
+    {
         let overhang = |c: &&mut (Candidate, Kind, usize)| c.1 == Kind::Overhang;
         let loads = loads(
             stack,
@@ -742,7 +780,7 @@ fn place(
             opts.spacing_mm,
         );
         for (c, load) in chosen.iter_mut().filter(overhang).zip(loads) {
-            c.2 = LoadSizing::class(load, sizing.overhang_mm3);
+            c.2 = LoadSizing::class(load, limits);
         }
     }
     progress(0.8);
@@ -753,8 +791,11 @@ fn place(
             let island = matches!(kind, Kind::Island | Kind::Secondary);
             let settings = match (&opts.sizing, &opts.island_settings, &opts.steadying) {
                 (_, _, Some(st)) if kind == Kind::Steadying => &st.settings,
-                (Some(z), _, _) => &z.shapes[class],
-                (None, Some(s), _) if island => s,
+                // Sized by load: every tip. A chosen island shape comes
+                // before islands sized by their area.
+                (Some(z), _, _) if z.overhang_mm3.is_some() => &z.shapes[class],
+                (_, Some(s), _) if island => s,
+                (Some(z), _, _) if island => &z.shapes[class],
                 _ => &opts.settings,
             };
             place_tip(
@@ -797,18 +838,31 @@ fn place(
         notes,
         ..Default::default()
     };
+    let all_sized = opts
+        .sizing
+        .as_ref()
+        .is_some_and(|z| z.overhang_mm3.is_some());
     for (s, kind, class) in built.into_iter().flatten() {
         result.islands += usize::from(kind == Kind::Island);
-        if opts.sizing.is_some() && kind != Kind::Steadying {
+        let sized = match kind {
+            Kind::Island | Kind::Secondary => {
+                opts.sizing.is_some() && (all_sized || opts.island_settings.is_none())
+            }
+            Kind::Overhang => all_sized,
+            _ => false,
+        };
+        if sized {
             result.sizes[class] += 1;
         }
         result.supports.push(s);
     }
     if opts.sizing.is_some() {
         let [l, m, h] = result.sizes;
-        result
-            .notes
-            .push(format!("Sized by load: {l} small, {m} medium, {h} large"));
+        result.notes.push(if all_sized {
+            format!("Sized by load: {l} small, {m} medium, {h} large")
+        } else {
+            format!("Island tips sized by the island: {l} small, {m} medium, {h} large")
+        });
     }
     // The grid is fixed to the model: the middle of its footprint.
     let origin = {
@@ -934,17 +988,43 @@ fn brace_tall(
     result.supports.extend(braces);
 }
 
-/// Which overhang candidates lie inside a large flat overhang: facing
-/// within about 20° of straight down, with at least half the plate area
-/// round them (bins `2 × spacing` wide, three each way) overhanging too.
-/// Candidates stand one per `cell` mm square.
+/// How much further apart than under a flat roof tips stand on an
+/// underside facing `down` (the cosine of its angle from straight down):
+/// 1 when flat, about 1.1 at 15°, 1.2 at 30°, 1.5 at 45° and 2 at 60°,
+/// then as the plate area shrinks. Tips then hold about the same share of
+/// an underside's own area at each angle as a grid-style layout gives.
+fn tilt_spread(down: f64) -> f64 {
+    const AT: [(f64, f64); 5] = [
+        (0.0, 1.0),
+        (15.0, 1.12),
+        (30.0, 1.22),
+        (45.0, 1.54),
+        (60.0, 2.05),
+    ];
+    let deg = down.clamp(-1.0, 1.0).acos().to_degrees();
+    if deg >= 60.0 {
+        return AT[4].1 * 0.5 / down.max(0.25);
+    }
+    let k = AT.iter().rposition(|p| p.0 <= deg).unwrap_or(0).min(3);
+    let ((a, fa), (b, fb)) = (AT[k], AT[k + 1]);
+    fa + (fb - fa) * (deg - a) / (b - a)
+}
+
+/// Which overhang candidates lie inside a broad underside: facing within
+/// about 63° of straight down, with at least half the plate area round
+/// them (bins `2 × spacing` wide, three each way; less on slopes steeper
+/// than 45°, which cross less of it) overhanging too. Candidates stand
+/// one per `cell` mm square.
 fn large_flat(
     overhangs: &[Candidate],
     spacing: f64,
     cell: f64,
     origin: rs_mesh::Vec3,
 ) -> Vec<bool> {
-    const FLAT: f64 = 0.94;
+    // About 63° from straight down.
+    const BROAD: f64 = 0.45;
+    // A slope steeper than 45° crosses less of the bins' plate area.
+    let slope_room = |d: f64| (d / (1.0 - d * d).max(1e-9).sqrt()).min(1.0);
     let bin = (2.0 * spacing).max(cell);
     // Bins fixed to the model (`origin`), so it gets the same tips
     // wherever it stands.
@@ -958,14 +1038,14 @@ fn large_flat(
     };
     let mut count: std::collections::HashMap<(i64, i64, i64), usize> =
         std::collections::HashMap::new();
-    for c in overhangs.iter().filter(|c| c.down > FLAT) {
+    for c in overhangs.iter().filter(|c| c.down > BROAD) {
         *count.entry(key(c)).or_default() += 1;
     }
     let needed = 0.5 * 9.0 * bin * bin / (cell * cell);
     overhangs
         .iter()
         .map(|c| {
-            if c.down <= FLAT {
+            if c.down <= BROAD {
                 return false;
             }
             let (x, y, z) = key(c);
@@ -973,7 +1053,7 @@ fn large_flat(
                 .flat_map(|dx| (-1..=1).flat_map(move |dy| (-1..=1).map(move |dz| (dx, dy, dz))))
                 .filter_map(|(dx, dy, dz)| count.get(&(x + dx, y + dy, z + dz)))
                 .sum();
-            around as f64 >= needed
+            around as f64 >= needed * slope_room(c.down)
         })
         .collect()
 }
@@ -1525,7 +1605,7 @@ mod tests {
 
     /// A thin plate tilted up from the plate grows a narrow band of new
     /// area each layer, held by the layers already cured: counting tips by
-    /// the load they carry gives it far fewer than spacing them evenly over
+    /// the load they carry gives it fewer than spacing them evenly over
     /// its whole underside, and leaves nothing in mid-air or out of reach.
     /// A flat roof, which no layer below reaches, keeps its spacing.
     #[test]
@@ -1551,7 +1631,7 @@ mod tests {
                 assert_eq!(by_load, spread, "a flat roof keeps its spacing");
             } else {
                 assert!(
-                    9 * by_load <= 5 * spread && by_load <= 18,
+                    4 * by_load <= 3 * spread && by_load <= 18,
                     "{deg}°: {by_load} tips by load, {spread} spread evenly"
                 );
             }

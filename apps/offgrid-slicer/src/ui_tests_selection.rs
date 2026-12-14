@@ -69,7 +69,8 @@ fn block_with_supports(h: &mut Harness) -> u64 {
 }
 
 /// Rest the pointer on a support's shaft, front ones first, as picking
-/// supports does.
+/// supports does: one standing on the plate if any shows (a branch's foot
+/// is on its column, where it has no handle of its own).
 fn hover_a_support(h: &mut Harness) {
     let mut ends: Vec<([f64; 3], [f64; 3])> = h
         .app
@@ -79,16 +80,22 @@ fn hover_a_support(h: &mut Harness) {
         .map(|s| (s.tip, s.base))
         .collect();
     ends.sort_by(|a, b| a.1[1].total_cmp(&b.1[1]));
+    let mut any = None;
     for (tip, base) in ends {
         let at = |k: usize| base[k] + (tip[k] - base[k]) * 0.3;
         let p = h.project(rs_mesh::Vec3::new(at(0), at(1), at(2)));
         h.step(vec![eframe::egui::Event::PointerMoved(p)]);
         h.step(Vec::new());
-        if h.app.supports.hovered.is_some() {
-            return;
+        if let Some(i) = h.app.supports.hovered {
+            if !h.app.scene.supports[i].base_on_model {
+                return;
+            }
+            any.get_or_insert(p);
         }
     }
-    panic!("no support under the pointer");
+    let p = any.expect("no support under the pointer");
+    h.step(vec![eframe::egui::Event::PointerMoved(p)]);
+    h.step(Vec::new());
 }
 
 /// Half the supports, by id.

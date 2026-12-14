@@ -33,6 +33,13 @@ const SHORT_DROP_MM: f64 = 0.5;
 /// joint, mm.
 const ABOVE_FOOT_MM: f64 = 1.0;
 
+/// Too low to branch with its own tip, a thin support (see
+/// [`THIN_SHAFT_MM`]) may branch with a shorter one, this share of its tip's length or more (and at least
+/// [`SHORTEST_TIP_MM`]), meeting its foot right at the tip: as a flat
+/// roof close to the plate still gathers on a few columns.
+const SHORT_TIPS: [f64; 2] = [2.0 / 3.0, 1.0 / 2.0];
+const SHORTEST_TIP_MM: f64 = 1.0;
+
 /// Where the grid's nodes are.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GridOptions {
@@ -192,27 +199,60 @@ pub fn stand_on_grid(
             .collect();
         // The shortest drop first, at 45°, then flatter feet down to the
         // flattest a branch may lean.
-        let found = near.iter().find_map(|&(_, _, p, paxis)| {
-            FOOT_SLOPES.iter().find_map(|&slope| {
-                drops.iter().find_map(|&drop| {
-                    let (at, kink) = attach_at(join, paxis, drop, slope, true)?;
-                    (at.z >= paxis.base_join.z + ABOVE_FOOT_MM
-                        && clear_rod(bvh, join, kink, radius)
-                        && clear_rod(bvh, kink, at, radius))
-                    .then_some((p, (at, kink)))
+        let search = |join: Vec3, drops: &[f64]| {
+            near.iter().find_map(|&(_, _, p, paxis)| {
+                FOOT_SLOPES.iter().find_map(|&slope| {
+                    drops.iter().find_map(|&drop| {
+                        let (at, kink) = attach_at(join, paxis, drop, slope, true)?;
+                        (at.z >= paxis.base_join.z + ABOVE_FOOT_MM
+                            && clear_rod(bvh, join, kink, radius)
+                            && clear_rod(bvh, kink, at, radius))
+                        .then_some((p, (at, kink)))
+                    })
                 })
             })
-        });
+        };
+        let s = &supports[c];
+        let mut settings = s
+            .settings
+            .clone()
+            .unwrap_or_else(|| options.fallback.clone());
+        let mut found = search(join, &drops);
+        if found.is_none()
+            && short.is_some()
+            && let Some(length) = settings.tip.as_ref().map(|t| t.length)
+        {
+            // Too low: a shorter tip, its foot right below it.
+            for share in SHORT_TIPS {
+                let shorter = (length * share).max(SHORTEST_TIP_MM);
+                if shorter >= length {
+                    continue;
+                }
+                let mut trial = settings.clone();
+                if let Some(t) = trial.tip.as_mut() {
+                    t.length = shorter;
+                }
+                let one = ParametricSupport {
+                    settings: Some(trial.clone()),
+                    ..s.clone()
+                };
+                let Some(a) = SupportBuilder::new(std::slice::from_ref(&one), options).axis(0)
+                else {
+                    continue;
+                };
+                found = search(a.tip_join, &[0.0]);
+                if found.is_some() {
+                    settings = trial;
+                    break;
+                }
+            }
+        }
         let Some((p, at)) = found else {
             report.alone += 1;
             continue;
         };
         let parent = supports[p].clone();
         let s = &supports[c];
-        let settings = s
-            .settings
-            .clone()
-            .unwrap_or_else(|| options.fallback.clone());
         let mut b = make_branch(
             Vec3::new(s.tip[0], s.tip[1], s.tip[2]),
             Vec3::new(s.tip_normal[0], s.tip_normal[1], s.tip_normal[2]),
