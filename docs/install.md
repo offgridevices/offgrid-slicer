@@ -9,8 +9,10 @@ curl -fsSL https://offgridevices.com/slicer/install.sh | sh
 It always gets the newest build of `main`, puts the app in Applications and
 opens it. The page people visit is **offgridevices.com/slicer** (in the
 OffGrid website's own repository). The app itself lives on this repository's **GitHub
-Releases** page: every merge to `main` is built there and published as a
-new release, for free, with nothing else to run or pay for. The website
+Releases** page: a release is built there and published when someone
+starts it by hand or pushes a version tag (not on every merge, so the
+Windows build stays within its free minutes), with nothing else to run
+or pay for. The website
 only forwards `/slicer/install.sh` to the newest release's copy.
 
 (`make install` still builds the app from this folder, for working on the
@@ -19,7 +21,7 @@ code.)
 ## How the pieces fit
 
 ```
- You merge into main
+ You start "Release main" by hand, or push a tag such as v0.2.0
         │
         ▼
  GitHub Actions (.github/workflows/release-main.yml), on a Mac build machine
@@ -57,7 +59,7 @@ builds without editing anything.
 | `scripts/package-macos.sh` | Zips an app and writes its fingerprint and `latest.json`, laid out as GitHub Releases serves them. |
 | `scripts/publish-github.sh` | Publishes `target/dist` as a GitHub release: a draft with every file first, then published and marked latest, so "latest" never points at a half-made release. `DRY_RUN=1` shows what it would do. |
 | `scripts/test-installer.sh` | `make test-installer`: about 40 checks of the installer against a pretend GitHub Releases on 127.0.0.1, into test folders only. `OFFGRID_SLICER_REAL=1` also installs the real `target/dist` release into a test folder. |
-| `.github/workflows/release-main.yml` | Builds, checks and publishes every push to `main`. In a private repository it runs only when started by hand, and then doesn't publish. |
+| `.github/workflows/release-main.yml` | Builds the Macs (GitHub's Mac machine) and Windows (Blacksmith, 60 minutes at most), checks each by installing it, and publishes them as one release. Starts only by hand (Actions › Release main › Run workflow) or from a pushed `v*` tag. In a private repository a tag doesn't start it, and a run by hand doesn't publish. |
 
 ### Release names
 
@@ -102,9 +104,10 @@ machines and release storage free.
 2. **On the website** (the website chat does this): one redirect,
    `/slicer/install.sh` → `https://github.com/offgridevices/offgrid-slicer/releases/latest/download/install.sh`,
    not permanent (307). Deploy the website as usual.
-3. Merge into `main`, or run the workflow by hand (Actions › Release main ›
-   Run workflow). About 15 minutes later the release is up and the command
-   works.
+3. Run the workflow by hand (Actions › Release main › Run workflow, on
+   `main`), or push a tag: `git tag v0.2.0 && git push origin v0.2.0`.
+   About 15 minutes later the release is up and the command works. Merges
+   into `main` alone publish nothing.
 
 A new build reaches people as soon as its release is published: GitHub's
 `releases/latest` moves at once.
@@ -164,6 +167,21 @@ The website's copy lives in `offgridevices/offgrid-website`
 (`src/content/slicer.ts`, `next.config.ts`); the organisation's name goes
 in there too once it is chosen.
 
+## Licence
+
+The app is GPL-3.0-or-later (`LICENSE`). Every copy people download
+carries `LICENSE.txt` and `THIRD-PARTY-NOTICES.txt` beside it: in the Mac
+app's `Contents/Resources`, and in the Windows zip's `OffGrid Slicer`
+folder. The notices list every library in `Cargo.lock` with its licence
+and the licence texts its package carries, as MIT, Apache-2.0 and the
+fonts' licences ask.
+
+`cargo run -p notices` makes the notices file again
+(`assets/licenses/THIRD-PARTY-NOTICES.txt`) after `Cargo.lock` changes.
+It reads the packages Cargo already has and downloads nothing. The test
+`the_shipped_notices_match_cargo_lock` fails until it is made again, and
+`cargo run -p notices -- --check` checks it on its own.
+
 ## What isn't done yet
 
 - **Apple signing.** The app is sealed ad hoc, not by Apple. The one-line
@@ -177,7 +195,9 @@ in there too once it is chosen.
   carries) ready; adding the Windows zip to the releases waits for a
   decision.
   See [windows.md](windows.md).
-- **Before the repository goes public:** a licence for the app, and a
-  licence check of the libraries it uses.
-- **Old releases** pile up on the Releases page (one per merge). Clearing
+- **Licence:** the app is GPL-3.0-or-later (`LICENSE`). Every library in
+  `Cargo.lock` is under MIT, Apache-2.0, BSD, ISC, Zlib, Unicode or the
+  Unlicense, or offers one of those. egui's built-in fonts add the SIL
+  OFL and the Ubuntu Font Licence.
+- **Old releases** pile up on the Releases page (one per release run). Clearing
   out old ones is a later step.

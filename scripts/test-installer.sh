@@ -291,6 +291,35 @@ check "a release carries it too, with the release's own address" [ $code = 0 ] &
   && grep -qx " *\\\$releases = 'https://github.com/someone/fork/releases'" "$pub/target/dist/publish/install.ps1" \
   && [ "$(grep -vc releases "$pub/target/dist/publish/install.ps1")" = "$(grep -vc releases "$ps1")" ]
 
+echo
+echo "A release with the Windows build beside it (publish-github.sh)"
+pack "$T/withwin" 0.0.3 universal
+pub2="$T/publish2"
+mkdir -p "$pub2/scripts" "$pub2/site" "$pub2/target"
+cp "$root/scripts/publish-github.sh" "$pub2/scripts/"
+cp "$installer" "$ps1" "$pub2/site/"
+cp -R "$T/withwin" "$pub2/target/dist"
+d2="$pub2/target/dist/download/v0.0.3"
+printf 'fake' > "$d2/OffGrid-Slicer-windows-x86_64.zip"
+printf '%s  OffGrid-Slicer-windows-x86_64.zip\n' "$(printf fake | shasum -a 256 | cut -d' ' -f1)" > "$d2/OffGrid-Slicer-windows-x86_64.zip.sha256"
+# As package-windows.ps1 writes it: one line, Windows line ending.
+printf '    "windows-x86_64": {"file": "OffGrid-Slicer-windows-x86_64.zip", "sha256": "%s", "size": 4}\r\n' \
+  "$(printf fake | shasum -a 256 | cut -d' ' -f1)" > "$d2/windows.json"
+( cd "$pub2" && DRY_RUN=1 GITHUB_REPOSITORY=someone/fork sh scripts/publish-github.sh ) > "$T/out.txt" 2>&1; code=$?
+p2="$pub2/target/dist/publish"
+check "it publishes both zips and their fingerprints" [ $code = 0 ] && has "OffGrid-Slicer-macos-universal.zip" \
+  && has "OffGrid-Slicer-windows-x86_64.zip.sha256" && has "publish/latest.json" && has "publish/manifest.json"
+check "  its version list is still JSON, with both Macs and Windows" python3 -I -c '
+import json, sys
+for f in sys.argv[1:]:
+    files = json.load(open(f))["files"]
+    assert sorted(files) == ["macos-arm64", "macos-x86_64", "windows-x86_64"], files
+    assert files["windows-x86_64"]["size"] == 4
+' "$p2/latest.json" "$p2/manifest.json"
+check "  each download on one line, as install.sh reads it" [ "$(grep -c '"macos-arm64": {.*"sha256"' "$p2/latest.json")" = 1 ] \
+  && ! grep -q "$(printf '\r')" "$p2/latest.json"
+check "  the build's own files are left as they were" sh -c '! grep -q windows "$1"' _ "$d2/latest.json"
+
 if [ "${OFFGRID_SLICER_REAL:-}" = 1 ]; then
   echo
   echo "The real release from target/dist"
@@ -303,6 +332,8 @@ if [ "${OFFGRID_SLICER_REAL:-}" = 1 ]; then
     check "the real app installs into the test folder" [ $code = 0 ] && [ "$(version_of "$T/apps-real")" = "$v" ]
     check "  its seal is intact" /usr/bin/codesign --verify --deep --strict "$T/apps-real/OffGrid Slicer.app"
     check "  it has its fonts and icon" [ -f "$T/apps-real/OffGrid Slicer.app/Contents/Resources/AppIcon.icns" ]
+    check "  it carries its license and the libraries' notices" cmp -s "$root/LICENSE" "$T/apps-real/OffGrid Slicer.app/Contents/Resources/LICENSE.txt" \
+      && cmp -s "$root/assets/licenses/THIRD-PARTY-NOTICES.txt" "$T/apps-real/OffGrid Slicer.app/Contents/Resources/THIRD-PARTY-NOTICES.txt"
     check "  it carries the installer its Update button runs" sh -n "$T/apps-real/OffGrid Slicer.app/Contents/Resources/install.sh"
     check "  it knows where its updates come from" grep -aqE "https://github.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases" "$T/apps-real/OffGrid Slicer.app/Contents/MacOS/offgrid-slicer"
     sed 's/^/  | /' "$T/out.txt"

@@ -9,7 +9,7 @@
 #   OFFGRID_SLICER_INSTALLER=f  put installer f in Contents/Resources/install.sh
 #                               (a release: its Update button runs it)
 #   OFFGRID_SLICER_RELEASE=x    this build's own release name (CFBundleVersion),
-#                               e.g. 0.1.0-57 for the 57th build of main;
+#                               e.g. 0.1.0-57 for release run 57;
 #                               the plain version from Cargo.toml by default
 set -eu
 . ./scripts/rust-env.sh
@@ -44,6 +44,12 @@ if [ -f "$brand_fonts/Archivo[wdth,wght].ttf" ]; then
 else
   echo "Note: the OffGrid font was not found in $brand_fonts, so the app uses its built-in fonts."
 fi
+# The app's license (GPL-3.0-or-later) and the notices of the libraries it
+# is built from (assets/licenses, made by `cargo run -p notices`), which
+# their licenses ask every copy to carry.
+mkdir -p "$app/Contents/Resources"
+cp LICENSE "$app/Contents/Resources/LICENSE.txt"
+cp assets/licenses/THIRD-PARTY-NOTICES.txt "$app/Contents/Resources/THIRD-PARTY-NOTICES.txt"
 # The app's icon, from the pictures in assets/icon/AppIcon.iconset (one
 # per size, the two smallest drawn simpler so they stay clear), made into
 # an .icns with macOS's own iconutil. Without it the app has the plain icon.

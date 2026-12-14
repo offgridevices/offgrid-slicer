@@ -1,19 +1,27 @@
-# Every change merged into main becomes a new OffGrid Slicer release on
-# this repository's Releases page, where the one-line installer
-# (offgridevices.com/slicer/install.sh) and the website get it: built here
-# for both kinds of Mac, checked by installing it into a test folder, then
-# published. In a private repository it runs only when started by hand,
-# and then builds and checks without publishing (no one else could
-# download it). No secrets needed: it uses the workflow's own token.
+# Makes a new OffGrid Slicer release on this repository's Releases page,
+# when started by hand (Actions > Release main > Run workflow, on main) or
+# by pushing a version tag (git tag v0.2.0 && git push origin v0.2.0); not
+# on every merge, so the Windows build stays within Blacksmith's free
+# minutes. It's the page where the one-line installer
+# (offgridevices.com/slicer/install.sh and install.ps1) and the website get
+# it: built here for both kinds of Mac and for Windows, each checked by
+# installing it into a test folder, then published as one release (only
+# when both built, so releases/latest always has every download).
+# The Windows build runs on the same Blacksmith Windows machine as
+# windows.yml, and shares its build cache; capped at 60 minutes. In a
+# private repository a pushed tag doesn't start it, and a run by hand
+# builds and checks without publishing (no one else could download it). No secrets needed: it uses the workflow's own token.
 # See docs/install.md.
 name: Release main
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+  push:
+    tags: ["v*"]
 
-# One release at a time, in order; a newer push waits for the one running.
+# One release at a time, in order; a newer one waits for the one running.
+# (The tag publish-github.sh makes, v<name>, is made with the workflow's
+# own token, which never starts another run.)
 concurrency:
   group: release-main
   cancel-in-progress: false
@@ -23,9 +31,9 @@ permissions:
 
 jobs:
   mac:
-    # In a private repository merges don't start it (Mac build minutes
-    # there count 10x against GitHub's free allowance); a run by hand
-    # (Actions > Release main > Run workflow) still builds and checks.
+    # In a private repository a pushed tag doesn't start it (Mac build
+    # minutes there count 10x against GitHub's free allowance); a run by
+    # hand still builds and checks.
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
     runs-on: macos-15
     timeout-minutes: 90
@@ -61,8 +69,91 @@ jobs:
             target/dist/download/
           retention-days: 14
 
+  windows:
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    runs-on: blacksmith-2vcpu-windows-2025
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust (the version in rust-toolchain.toml)
+        run: |
+          rustup show active-toolchain
+          if ($LASTEXITCODE -ne 0) { rustup toolchain install }
+          rustc --version
+
+      - name: Libraries and builds kept from an earlier run
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
+
+      - name: Libraries (each checked against Cargo.lock)
+        run: cargo fetch --locked
+
+      # The same release name as the Mac job (version and this run's
+      # number), and where its updates come from, built into the app.
+      - name: Build the app and pack the zip
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $env:OFFGRID_SLICER_RELEASE = "$version-${{ github.run_number }}"
+          $env:OFFGRID_SLICER_RELEASES_URL = "https://github.com/${{ github.repository }}/releases"
+          Write-Host "Release $env:OFFGRID_SLICER_RELEASE"
+          cargo build --locked --release -p offgrid-slicer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-windows.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check the installer against this zip (into a test folder)
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-installer-windows.ps1
+
+      - name: Keep the files on this run's page
+        uses: actions/upload-artifact@v4
+        with:
+          name: offgrid-slicer-windows
+          path: target/dist/download/
+          retention-days: 14
+
+      - name: Keep libraries and builds for the next run
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.run_id }}
+
+  publish:
+    needs: [mac, windows]
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The Mac files
+        uses: actions/download-artifact@v4
+        with:
+          name: offgrid-slicer-macos
+          path: target/dist
+
+      - name: The Windows files, beside them
+        uses: actions/download-artifact@v4
+        with:
+          name: offgrid-slicer-windows
+          path: target/dist/download
+
       - name: Publish on this repository's Releases page
-        if: ${{ !github.event.repository.private }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: sh scripts/publish-github.sh
