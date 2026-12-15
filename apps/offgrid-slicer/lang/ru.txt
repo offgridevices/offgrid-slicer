@@ -2263,7 +2263,7 @@ Measure how well the supports hold each model: places needing support with no ti
 Support check cancelled	Проверка поддержек отменена
 Support check: every place in reach of a tip; the peel pulls at most {}× what the tips hold	Проверка поддержек: каждое место в досягаемости кончика; отрыв тянет не более чем в {}× от того, что держат кончики
 The plate changed while its supports were checked: check again	Платформа изменилась во время проверки поддержек: проверьте снова
-{}: the peel pulls up to {}× what the tips under a part hold, at {} mm	{}: отрыв тянет до {}× от того, что держат кончики под частью, на высоте {} мм
+{}: a part at {} mm may tear off its supports, as the peel pulls up to {}× what its tips hold: turn the model, or add supports under it by hand	{}: часть на высоте {} мм может оторваться от поддержек, так как отрыв тянет до {}× от того, что держат её кончики: поверните модель или добавьте поддержки под неё вручную
 {}: {} island(s) are longer than the tips under them hold	{}: островов длиннее, чем держат кончики под ними: {}
 {}: {} place(s) needing support have no tip in reach (the lowest at {} mm)	{}: мест, которым нужна поддержка, без кончика в досягаемости: {} (самое низкое на {} мм)
 ; kept as loaded: no other way up holds it measurably better	; оставлено как загружено: никакое другое положение не держит его заметно лучше

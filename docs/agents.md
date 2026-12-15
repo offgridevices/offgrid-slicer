@@ -592,6 +592,16 @@ not in the ratio: it comes off the supports, and the problems say
 of any printer. Its `problems` show in the Supports panel and in the
 Preview step's `print_problems`. Parts left in mid-air are found by
 slicing, as before.
+Where the check finds a part pulled harder than its tips hold (a gear
+or ring of a mechanism printed in place, turned on its side, starts in
+mid-air on a single tip), automatic supports add tips on that part's
+undersides, steep ones too, until its tips hold twice the pull, then
+check again; the notes say "N more tips under parts the film pulled
+harder than their tips held". Those tips stand on the plate, or on the
+same piece of the model: never on another piece across a gap, which
+would join two moving parts. A part with no room for one keeps the
+warning, which says "a part at N mm may tear off its supports … turn the
+model, or add supports under it by hand".
 
 Fewer supports where they are not needed: automatic placement rates every
 tip by how much the model needs it, from 0 to 100 %: how close to what the

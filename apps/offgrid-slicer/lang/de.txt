@@ -2263,7 +2263,7 @@ Measure how well the supports hold each model: places needing support with no ti
 Support check cancelled	Stützenprüfung abgebrochen
 Support check: every place in reach of a tip; the peel pulls at most {}× what the tips hold	Stützenprüfung: jede Stelle in Reichweite einer Spitze; das Ablösen zieht höchstens {}× so stark, wie die Spitzen halten
 The plate changed while its supports were checked: check again	Die Platte hat sich während der Stützenprüfung geändert: erneut prüfen
-{}: the peel pulls up to {}× what the tips under a part hold, at {} mm	{}: das Ablösen zieht bis zu {}× so stark, wie die Spitzen unter einem Teil halten, bei {} mm
+{}: a part at {} mm may tear off its supports, as the peel pulls up to {}× what its tips hold: turn the model, or add supports under it by hand	{}: ein Teil bei {} mm kann von seinen Stützen reißen, da das Ablösen bis zu {}× so stark zieht, wie seine Spitzen halten: drehen Sie das Modell oder setzen Sie von Hand Stützen darunter
 {}: {} island(s) are longer than the tips under them hold	{}: {} Insel(n) sind länger, als die Spitzen darunter halten
 {}: {} place(s) needing support have no tip in reach (the lowest at {} mm)	{}: {} Stelle(n), die Stützen brauchen, haben keine Spitze in Reichweite (die niedrigste bei {} mm)
 ; kept as loaded: no other way up holds it measurably better	; wie geladen belassen: keine andere Ausrichtung hält es messbar besser

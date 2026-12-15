@@ -2740,11 +2740,11 @@ waiting…
 {}, with 1 change
 {}, with {} changes
 {}. The struts are too thin to keep: raise the density or the spacing
+{}: a part at {} mm may tear off its supports, as the peel pulls up to {}× what its tips hold: turn the model, or add supports under it by hand
 {}: no supports, as nothing is painted on it (Only where painted): paint where they go with Paint supports
 {}: not written: {}
 {}: nothing holds up {} part(s) of it (the lowest at {} mm), so they will come off the supports
 {}: raft not built ({})
-{}: the peel pulls up to {}× what the tips under a part hold, at {} mm
 {}: too thin to keep, so most go missing. Raise the density or the spacing
 {}: {} island(s) are longer than the tips under them hold
 {}: {} place(s) needing support have no tip in reach (the lowest at {} mm)

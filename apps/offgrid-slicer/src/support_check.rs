@@ -107,11 +107,11 @@ pub fn problems(m: &ModelCheck) -> Vec<String> {
     if q.overloaded_layers > 0 {
         let w = q.worst_tip_load;
         out.push(trf(
-            "{}: the peel pulls up to {}× what the tips under a part hold, at {} mm",
+            "{}: a part at {} mm may tear off its supports, as the peel pulls up to {}× what its tips hold: turn the model, or add supports under it by hand",
             &[
                 &m.name,
-                &format!("{:.1}", w.ratio),
                 &format!("{:.1}", w.at[2]),
+                &format!("{:.1}", w.ratio),
             ],
         ));
     }
