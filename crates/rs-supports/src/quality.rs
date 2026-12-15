@@ -255,7 +255,55 @@ pub(crate) fn measure(
     islands: &[IslandStart],
     overhangs: &[Candidate],
 ) -> Quality {
-    measure_with(model, bvh, supports, build, opts, islands, overhangs, None)
+    measure_with(
+        model, bvh, supports, build, opts, islands, overhangs, None, None,
+    )
+}
+
+/// A part of the model the film pulls on harder than its tips hold, at
+/// the layer of the peel scan where that is worst.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Overload {
+    /// The film's pull over what the part's tips hold there.
+    pub ratio: f64,
+    /// The pull on the part there and what its tips hold, N.
+    pub force_n: f64,
+    pub holds_n: f64,
+    /// That layer and the part's cells there, on the scan's grid
+    /// ([`LayerStack::new`] with [`QualityOptions::peel_layer_mm`] and
+    /// [`QualityOptions::peel_cell_mm`]).
+    pub layer: usize,
+    pub cells: Vec<usize>,
+    /// The part's number in the scan (pieces joined so far share it).
+    root: u32,
+}
+
+/// [`measure`], with the parts loaded past what their tips hold, worst
+/// first, measured on `stack` (the model's peel scan, see [`Overload`]).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn measure_overloads(
+    model: &Mesh,
+    bvh: &Bvh,
+    supports: &[ParametricSupport],
+    build: &BuildOptions,
+    opts: &QualityOptions,
+    islands: &[IslandStart],
+    overhangs: &[Candidate],
+    stack: &LayerStack,
+) -> (Quality, Vec<Overload>) {
+    let mut overloads = Vec::new();
+    let q = measure_with(
+        model,
+        bvh,
+        supports,
+        build,
+        opts,
+        islands,
+        overhangs,
+        None,
+        Some((stack, &mut overloads)),
+    );
+    (q, overloads)
 }
 
 /// Where a tip's part would be loaded most without it (see `peel`).
@@ -285,6 +333,7 @@ fn measure_with(
     islands: &[IslandStart],
     overhangs: &[Candidate],
     without: Option<&mut [Worst]>,
+    overloads: Option<(&LayerStack, &mut Vec<Overload>)>,
 ) -> Quality {
     let mut q = Quality::default();
     let holding: Vec<&ParametricSupport> = supports.iter().filter(|s| holds_model(s)).collect();
@@ -319,7 +368,28 @@ fn measure_with(
     }
 
     coverage(model, bvh, &holding, opts, islands, overhangs, &mut q);
-    peel(model, islands, &holding, &holds, opts, &mut q, without);
+    match overloads {
+        Some((stack, out)) => peel(
+            model,
+            stack,
+            islands,
+            &holding,
+            &holds,
+            opts,
+            &mut q,
+            without,
+            Some(out),
+        ),
+        None => {
+            if let Some(stack) =
+                LayerStack::new(model, opts.peel_layer_mm, opts.peel_cell_mm, &|| false)
+            {
+                peel(
+                    model, &stack, islands, &holding, &holds, opts, &mut q, without, None,
+                );
+            }
+        }
+    }
     q
 }
 
@@ -388,6 +458,7 @@ pub(crate) fn tip_needs(
         islands,
         overhangs,
         Some(&mut without),
+        None,
     );
     let a = &opts.auto;
     let margin = a
@@ -807,19 +878,21 @@ pub(crate) fn bending_share_at(n: Vec3, settings: &rs_scene::SupportSettings) ->
 /// the worst load its piece would carry without it: the film's pull on
 /// the piece over what its other tips hold, at the layer where that is
 /// largest (infinite for a piece's only tip); see [`Worst`].
+///
+/// With `overloads`, each piece pulled on harder than its tips hold is
+/// added there once, at its worst layer, worst first (see [`Overload`]).
+#[allow(clippy::too_many_arguments)]
 fn peel(
     model: &Mesh,
+    stack: &LayerStack,
     islands: &[IslandStart],
     holding: &[&ParametricSupport],
     holds: &dyn Fn(&ParametricSupport) -> f64,
     opts: &QualityOptions,
     q: &mut Quality,
     mut without: Option<&mut [Worst]>,
+    mut overloads: Option<&mut Vec<Overload>>,
 ) {
-    let Some(stack) = LayerStack::new(model, opts.peel_layer_mm, opts.peel_cell_mm, &|| false)
-    else {
-        return;
-    };
     let g = &stack.grid;
     let (w, h) = (g.w, g.h);
     let cell_area = g.cell * g.cell;
@@ -1103,6 +1176,27 @@ fn peel(
                 }
                 let ratio = force / holds;
                 overloaded |= ratio > 1.0;
+                if let Some(out) = overloads.as_deref_mut().filter(|_| ratio > 1.0) {
+                    let at = out.iter().position(|o| o.root == r);
+                    if at.is_none_or(|i| ratio > out[i].ratio) {
+                        let cells: Vec<usize> = stack.filled[k]
+                            .ones()
+                            .filter(|&c| pieces.root(first + here[c]) == r)
+                            .collect();
+                        let o = Overload {
+                            ratio,
+                            force_n: force,
+                            holds_n: holds,
+                            layer: k,
+                            cells,
+                            root: r,
+                        };
+                        match at {
+                            Some(i) => out[i] = o,
+                            None => out.push(o),
+                        }
+                    }
+                }
                 if ratio > q.worst_tip_load.ratio {
                     q.worst_tip_load = TipLoad {
                         ratio,
@@ -1150,4 +1244,14 @@ fn peel(
         }
     }
     q.peak_peel_n = kpa_to_n * q.peak_area_mm2;
+    if let Some(out) = overloads {
+        // Pieces joined higher up are one part: its worst layer stands
+        // for it.
+        for o in out.iter_mut() {
+            o.root = pieces.root(o.root);
+        }
+        out.sort_by(|a, b| a.root.cmp(&b.root).then(b.ratio.total_cmp(&a.ratio)));
+        out.dedup_by_key(|o| o.root);
+        out.sort_by(|a, b| b.ratio.total_cmp(&a.ratio).then(a.layer.cmp(&b.layer)));
+    }
 }

@@ -500,6 +500,35 @@ pub fn auto_supports_checked(
         repaired += changed;
         q = crate::quality::measure(model, bvh, &r.supports, build, check, &islands, &overhangs);
     }
+    // A part still pulled harder than its tips hold gets tips on its
+    // undersides, steep ones too.
+    let mut held = 0;
+    if check.repair && q.overloaded_layers > 0 {
+        held = crate::overload::hold_overloaded(
+            model,
+            bvh,
+            room,
+            room_bvh,
+            check,
+            build,
+            &islands,
+            &overhangs,
+            &mut r.supports,
+            &object_id,
+            cancel,
+        )?;
+        if held > 0 {
+            q = crate::quality::measure(
+                model,
+                bvh,
+                &r.supports,
+                build,
+                check,
+                &islands,
+                &overhangs,
+            );
+        }
+    }
     if rated {
         // Tips the check asked for are needed.
         for s in &mut r.supports[placed..] {
@@ -528,6 +557,11 @@ pub fn auto_supports_checked(
     if repaired > 0 {
         r.notes.push(format!(
             "{repaired} more or stronger tips where the check found a place held too little"
+        ));
+    }
+    if held > 0 {
+        r.notes.push(format!(
+            "{held} more tips under parts the film pulled harder than their tips held"
         ));
     }
     Ok((r, q))

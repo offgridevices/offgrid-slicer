@@ -2263,7 +2263,7 @@ Measure how well the supports hold each model: places needing support with no ti
 Support check cancelled	Vérification des supports annulée
 Support check: every place in reach of a tip; the peel pulls at most {}× what the tips hold	Vérification des supports : chaque point à portée d'une pointe ; le décollement tire au plus {}× ce que tiennent les pointes
 The plate changed while its supports were checked: check again	Le plateau a changé pendant la vérification des supports : vérifiez de nouveau
-{}: the peel pulls up to {}× what the tips under a part hold, at {} mm	{} : le décollement tire jusqu'à {}× ce que tiennent les pointes sous une partie, à {} mm
+{}: a part at {} mm may tear off its supports, as the peel pulls up to {}× what its tips hold: turn the model, or add supports under it by hand	{} : une partie à {} mm peut s'arracher de ses supports, car le décollement tire jusqu'à {}× ce que tiennent ses pointes : tournez le modèle ou ajoutez des supports dessous à la main
 {}: {} island(s) are longer than the tips under them hold	{} : {} îlot(s) sont plus longs que ce que tiennent les pointes dessous
 {}: {} place(s) needing support have no tip in reach (the lowest at {} mm)	{} : {} point(s) à soutenir n'ont aucune pointe à portée (le plus bas à {} mm)
 ; kept as loaded: no other way up holds it measurably better	; laissé tel que chargé : aucune autre orientation ne le tient nettement mieux
