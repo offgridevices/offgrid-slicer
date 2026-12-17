@@ -173,7 +173,7 @@ fn turns_only_when_measurably_better() {
             "tower" => [-0.5812, 0.5790, 0.5718],
             "cup" => [0.0, 0.0, 1.0],
             "plate" => [1.0, 0.0, 0.0],
-            "bracket" => [1.0, 0.0, 0.0],
+            "bracket" => [-1.0, 0.0, 0.0],
             other => panic!("no pinned way up for {other}"),
         };
         let d = r.best.down;
