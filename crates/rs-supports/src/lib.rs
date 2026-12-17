@@ -44,6 +44,7 @@ mod relocate;
 mod route;
 pub mod samples;
 mod shape;
+mod size;
 mod stack;
 mod thin;
 mod trace;
