@@ -91,10 +91,10 @@ pub struct AutoSupportOptions {
     /// its own grid point (snap on grid). `None` leaves them where
     /// they fall.
     pub grid_mm: Option<f64>,
-    /// Tips under large flat overhangs stand this share of the spacing
-    /// apart: above 1 spreads them out where a broad roof holds itself
-    /// (medium supports stand about 5 mm apart there, 3 mm elsewhere), below 1 (e.g. 0.7) packs them closer where it pulls
-    /// hardest off the film. `None` spaces them like any overhang.
+    /// Tips under broad undersides (facing within about 63° of straight
+    /// down, however small) stand this share of the spacing apart: above
+    /// 1 spreads them out, below 1 (e.g. 0.6) packs them closer where the
+    /// film pulls hardest. `None` spaces them like any overhang.
     pub flat_share: Option<f64>,
     /// Plate-standing supports taller than this many mm are braced to
     /// their neighbours (as the Bracing tool does); `None` braces none.
@@ -134,9 +134,15 @@ pub struct AutoSupportOptions {
     /// [`auto_supports`] rates the tips but drops none). `Some(0.0)` rates
     /// and keeps every tip; `None` (the default) does neither.
     pub keep_needed_above: Option<f64>,
+    /// Give each automatic tip as small a contact as still holds what it
+    /// holds, down to the Light preset's and never past its own (see
+    /// [`crate::size`]); used by [`auto_supports_checked`] when it
+    /// repairs, and not when shapes are chosen by load
+    /// ([`LoadSizing::overhang_mm3`]).
+    pub size_tips: bool,
 }
 
-/// How far apart tips stand under large flat roofs, as a share of the
+/// How far apart tips stand under broad undersides, as a share of the
 /// preset's spacing.
 pub const FLAT_SHARE: f64 = 0.6;
 
@@ -186,6 +192,7 @@ impl AutoSupportOptions {
             keep_out: Vec::new(),
             tip_hold: 1.0,
             keep_needed_above: None,
+            size_tips: true,
         }
     }
 }
@@ -529,6 +536,31 @@ pub fn auto_supports_checked(
             );
         }
     }
+    // Each tip as small a contact as still holds its part.
+    let by_shape = opts
+        .sizing
+        .as_ref()
+        .is_some_and(|z| z.overhang_mm3.is_some());
+    let mut sized = 0;
+    if check.repair && opts.size_tips && !by_shape {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(AutoSupportError::Cancelled);
+        }
+        let (n, after) = crate::size::size_tips(
+            model,
+            bvh,
+            &mut r.supports,
+            check,
+            build,
+            &islands,
+            &overhangs,
+            &q,
+        );
+        if let Some(after) = after {
+            q = after;
+            sized = n;
+        }
+    }
     if rated {
         // Tips the check asked for are needed.
         for s in &mut r.supports[placed..] {
@@ -562,6 +594,11 @@ pub fn auto_supports_checked(
     if held > 0 {
         r.notes.push(format!(
             "{held} more tips under parts the film pulled harder than their tips held"
+        ));
+    }
+    if sized > 0 {
+        r.notes.push(format!(
+            "{sized} tips with smaller contacts, as they hold less"
         ));
     }
     Ok((r, q))
@@ -878,17 +915,24 @@ fn place(
             ));
         }
     }
-    // Under broad undersides, tips stand the flat spacing apart, further
-    // as they tilt ([`tilt_spread`]); elsewhere spacing holds per plate
-    // area: tips on a slope sit further apart along it (up to twice the
-    // spacing at 60° from straight down).
-    let large = opts.flat_share.map(|_| {
+    // Under broad undersides (facing within about 63° of straight down),
+    // tips stand the flat spacing apart, further as they tilt
+    // ([`tilt_spread`]): closer than the spacing under any of them, however
+    // small, but further apart only under large ones, which hold
+    // themselves. Elsewhere spacing holds per plate area: tips on a slope
+    // sit further apart along it (up to twice the spacing at 60° from
+    // straight down).
+    let share = opts.flat_share.map_or(1.0, |s| s.clamp(0.2, 2.0));
+    let large = opts.flat_share.filter(|_| share > 1.0).map(|_| {
         let pitch = opts.island_step_mm.max(0.01) * candidate_square(opts) as f64;
         large_flat(&overhangs, opts.spacing_mm, pitch, model.bounds().min)
     });
-    let share = opts.flat_share.map_or(1.0, |s| s.clamp(0.2, 2.0));
     let mut on_flats = 0;
-    let flat_at = |k: usize| large.as_ref().is_some_and(|l| l[k]);
+    let flat_at = |k: usize| {
+        opts.flat_share.is_some()
+            && overhangs[k].down > BROAD
+            && large.as_ref().is_none_or(|l| l[k])
+    };
     let spacing_at = |k: usize, c: &Candidate| {
         if flat_at(k) {
             opts.spacing_mm * share * tilt_spread(c.down)
@@ -1013,7 +1057,7 @@ fn place(
     }
     if on_flats > 0 && share != 1.0 {
         notes.push(format!(
-            "{on_flats} tips under large flat overhangs stand {:.1} mm apart",
+            "{on_flats} tips under flat overhangs stand {:.1} mm apart",
             opts.spacing_mm * share
         ));
     }
@@ -1468,6 +1512,10 @@ fn tilt_spread(down: f64) -> f64 {
     fa + (fb - fa) * (deg - a) / (b - a)
 }
 
+/// Undersides facing down at least this much (−normal.z, about 63° from
+/// straight down) are broad: tips stand the flat spacing apart there.
+const BROAD: f64 = 0.45;
+
 /// Which overhang candidates lie inside a broad underside: facing within
 /// about 63° of straight down, with at least half the plate area round
 /// them (bins `2 × spacing` wide, three each way; less on slopes steeper
@@ -1479,8 +1527,6 @@ fn large_flat(
     cell: f64,
     origin: rs_mesh::Vec3,
 ) -> Vec<bool> {
-    // About 63° from straight down.
-    const BROAD: f64 = 0.45;
     // A slope steeper than 45° crosses less of the bins' plate area.
     let slope_room = |d: f64| (d / (1.0 - d * d).max(1e-9).sqrt()).min(1.0);
     let bin = (2.0 * spacing).max(cell);
@@ -1518,7 +1564,7 @@ fn large_flat(
 
 /// Overhang candidates stand at most one per square of this many grid
 /// cells a side in each layer. Tips end up at least the spacing (or the
-/// closer spacing under large flats) apart, so a square an eighth of that wide is plenty, where one
+/// closer spacing under broad undersides) apart, so a square an eighth of that wide is plenty, where one
 /// candidate per cell under a large flat roof would be millions. Every
 /// square with an overhang cell keeps one, so thin overhangs are not
 /// missed.
@@ -2362,9 +2408,8 @@ mod tests {
     }
 
     #[test]
-    fn large_flat_overhangs_get_their_own_spacing_and_tall_ones_braces() {
-        // A slab 25 mm up, 30 × 30 mm of flat underside; and a thin bar
-        // whose underside is too narrow to count as large.
+    fn flat_overhangs_get_their_own_spacing_and_tall_ones_braces() {
+        // A slab 25 mm up, 30 × 30 mm of flat underside; and a thin bar.
         let slab = cuboid(Vec3::new(0.0, 0.0, 25.0), Vec3::new(30.0, 30.0, 27.0));
         let medium = by_area(SupportPreset::Medium);
         let plain = run(&slab, &medium);
@@ -2412,14 +2457,15 @@ mod tests {
                 .iter()
                 .all(|b| ids.contains(b.parent_tip_id.as_deref().unwrap()))
         );
-        // Under 20 mm nothing is braced; a narrow bar is not reinforced.
+        // Under 20 mm nothing is braced.
         let low = cuboid(Vec3::new(0.0, 0.0, 10.0), Vec3::new(30.0, 30.0, 12.0));
         assert_eq!(run(&low, &opts).supports.len(), tips(&run(&low, &opts)));
+        // A narrow bar's underside is flat too: its tips stand as close
+        // as under the broad roof, more of them than spaced like any
+        // overhang.
         let bar = cuboid(Vec3::new(0.0, 0.0, 10.0), Vec3::new(30.0, 1.0, 12.0));
-        assert_eq!(
-            run(&bar, &opts).supports.len(),
-            run(&bar, &medium).supports.len()
-        );
+        let (e, b) = (tips(&run(&bar, &even)), tips(&run(&bar, &opts)));
+        assert!(b > e, "{e} -> {b}");
     }
 
     /// A slab 10 mm up: the tips stay where they are, the supports

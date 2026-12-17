@@ -1285,13 +1285,16 @@ pub fn poll(app: &mut App, ctx: &egui::Context) {
 /// or lifted (queued in `redo_auto` by [`follow`]), its automatic supports
 /// are taken off and placed afresh by the automatic rules, since the turn
 /// moves the overhangs they were placed for. Each other support that
-/// stands alone is routed afresh from its tip by the click rules
-/// ([`route`]), keeping its id and
-/// shape, unless its tip now sits on a surface facing up; a branch goes
+/// stands alone stays as it is where it still stands (on the plate, or on
+/// a model still under its foot, clear of every model); else it is routed
+/// afresh from its tip by the click rules ([`route`]), keeping its id and
+/// shape, unless its tip now sits on a surface facing up. A branch goes
 /// back onto its parent, and a brace between two supports onto theirs at
-/// the same heights. Supports that no longer fit (a brace that would run
-/// into the model, one whose parent went) are removed. Returns how many
-/// were (not counting automatic ones placed afresh).
+/// the same heights, or, where a support was routed again and its shaft
+/// no longer reaches there, as near as both shafts allow. Supports that no
+/// longer fit (a brace with no place on both shafts clear of the model,
+/// one whose parent went) are removed. Returns how many were (not counting
+/// automatic ones placed afresh).
 fn reseat(app: &mut App, object: u64) -> usize {
     let (mesh, bvh) = ground(app);
     let key = obj_key(object);
@@ -1306,7 +1309,9 @@ fn reseat(app: &mut App, object: u64) -> usize {
         ..fresh
     };
     let mut gone: HashSet<String> = HashSet::new();
-    if app.supports.redo_auto.contains(&object) {
+    // Turned, scaled or lifted: every support of it is placed again.
+    let turned = app.supports.redo_auto.contains(&object);
+    if turned {
         if app.scene.supports.iter().any(|s| mine(s) && s.auto) {
             app.scene.supports.retain(|s| !(mine(s) && s.auto));
         } else {
@@ -1326,6 +1331,11 @@ fn reseat(app: &mut App, object: u64) -> usize {
             .is_some_and(|h| mesh.face_normal(h.triangle as usize).z > FACES_UP);
         if faces_up {
             gone.insert(s.id.clone());
+            continue;
+        }
+        // Still standing where it was: kept as it is, with the braces and
+        // branches on it.
+        if !turned && still_stands(app, &s, &bvh) {
             continue;
         }
         let settings = s.settings.clone().unwrap_or_else(|| global.clone());
@@ -1382,17 +1392,21 @@ fn reseat(app: &mut App, object: u64) -> usize {
                 let ends =
                     parent(app, &gone, &s.parent_tip_id).zip(parent(app, &gone, &s.parent_base_id));
                 let moved = ends.and_then(|(top, bottom)| {
-                    let on = |p: &ParametricSupport, z: f64| {
+                    let axis = |p: &ParametricSupport| {
                         rs_supports::support_axis(p, &build_options(app, object_of(p)))
-                            .point_at_z(z)
                     };
-                    let (t, b) = (on(&top, s.tip[2])?, on(&bottom, s.base[2])?);
-                    let brace = ParametricSupport {
-                        tip: [t.x, t.y, t.z],
-                        base: [b.x, b.y, b.z],
-                        ..s.clone()
-                    };
-                    rs_supports::support_fits(&brace, &bvh, None).then_some(brace)
+                    let (top, bottom) = (axis(&top), axis(&bottom));
+                    brace_heights(&top, &bottom, s.tip[2], s.base[2])
+                        .into_iter()
+                        .find_map(|(zt, zb)| {
+                            let (t, b) = (top.point_at_z(zt)?, bottom.point_at_z(zb)?);
+                            let brace = ParametricSupport {
+                                tip: [t.x, t.y, t.z],
+                                base: [b.x, b.y, b.z],
+                                ..s.clone()
+                            };
+                            rs_supports::support_fits(&brace, &bvh, None).then_some(brace)
+                        })
                 });
                 match moved {
                     Some(brace) => app.scene.supports[i] = brace,
@@ -1407,6 +1421,53 @@ fn reseat(app: &mut App, object: u64) -> usize {
     let before = app.scene.supports.len();
     app.scene.supports.retain(|s| !gone.contains(&s.id));
     before - app.scene.supports.len()
+}
+
+/// Whether support `s` still stands where it is: its foot on the plate, or
+/// on the surface of a model that is still there with air just off it, and
+/// none of it inside a model (the models' `bvh`).
+fn still_stands(app: &App, s: &ParametricSupport, bvh: &Bvh) -> bool {
+    let foot = if s.base_on_model {
+        let base = Vec3::new(s.base[0], s.base[1], s.base[2]);
+        let out = Vec3::new(s.base_normal[0], s.base_normal[1], s.base_normal[2]);
+        let mut hits = Vec::new();
+        s.object_id_base
+            .as_deref()
+            .and_then(|k| k.parse::<u64>().ok())
+            .is_some_and(|id| app.scene.object(id).is_some())
+            && bvh.closest_point(base, 0.05).is_some()
+            && !bvh.contains(base + out.normalized() * 0.3, &mut hits)
+    } else {
+        s.base[2].abs() < 1e-6
+    };
+    foot && rs_supports::support_fits(s, bvh, None)
+}
+
+/// Heights for a brace's two ends on the supports it joins: where they
+/// were, then, should a support have been routed again so its shaft no
+/// longer reaches there, as near as both shafts now allow with the same
+/// rise between its ends.
+fn brace_heights(
+    top: &rs_supports::SupportAxis,
+    bottom: &rs_supports::SupportAxis,
+    zt: f64,
+    zb: f64,
+) -> Vec<(f64, f64)> {
+    let shaft = |a: &rs_supports::SupportAxis| {
+        let (lo, hi) = (a.base_join.z, a.tip_join.z);
+        (lo.min(hi), lo.max(hi))
+    };
+    let ((t0, t1), (b0, b1)) = (shaft(top), shaft(bottom));
+    let rise = zb - zt;
+    let (lo, hi) = (t0.max(b0 - rise), t1.min(b1 - rise));
+    let mut heights = vec![(zt, zb)];
+    if lo <= hi {
+        let z = zt.clamp(lo, hi);
+        if (z - zt).abs() > 1e-9 {
+            heights.push((z, z + rise));
+        }
+    }
+    heights
 }
 
 // ----- editing ---------------------------------------------------------------------

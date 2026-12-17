@@ -23,7 +23,7 @@ use crate::ui_kit::tokens::color;
 use crate::ui_kit::tokens::radius;
 
 /// Screen distance within which a handle is grabbed, points.
-const HANDLE_GRAB: f32 = 10.0;
+pub(crate) const HANDLE_GRAB: f32 = 10.0;
 
 /// How much farther a bend may be than an end it overlaps and still be
 /// the one grabbed, points: the ends are what people move, and the tip's

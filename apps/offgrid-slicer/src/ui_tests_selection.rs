@@ -284,7 +284,7 @@ fn own_model_selection_pictures() {
 /// a big selection and agents' `move_support` still work.
 #[test]
 fn handles_only_on_few_supports_and_where_seen() {
-    use crate::support_drag::{MAX_HANDLED, SupportPart, handle_at, handles};
+    use crate::support_drag::{HANDLE_GRAB, MAX_HANDLED, SupportPart, handle_at, handles};
     let mut h = Harness::new();
     if h.app.viewport.is_none() {
         return;
@@ -336,7 +336,19 @@ fn handles_only_on_few_supports_and_where_seen() {
     let under = h.app.supports.hovered.unwrap();
     let pointer = h.ctx.input(|i| i.pointer.hover_pos());
     let shown = handles(&mut h.app, rect, pointer);
-    assert_eq!(ids(&shown), vec![h.app.scene.supports[under].id.clone()]);
+    // That one's, and any other's only with an end right by the pointer
+    // (under a flat underside supports stand close together).
+    let hovered = h.app.scene.supports[under].id.clone();
+    let q = pointer.expect("a pointer");
+    assert!(ids(&shown).contains(&hovered), "{:?}", ids(&shown));
+    for id in ids(&shown).iter().filter(|&id| *id != hovered) {
+        assert!(
+            shown
+                .iter()
+                .any(|(d, p)| &d.id == id && p.distance(q) <= HANDLE_GRAB),
+            "{id} has handles but no end by the pointer"
+        );
+    }
     h.picture("handles-many-hover");
 
     // An end of a big selection can be grabbed where it shows.

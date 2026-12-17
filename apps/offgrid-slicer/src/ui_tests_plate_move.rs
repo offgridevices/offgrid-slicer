@@ -113,7 +113,8 @@ fn the_model_menu_moves_it_to_another_plate_with_its_supports() {
     let pose = placement(&h, tee);
     h.look_at_models();
     h.step(Vec::new());
-    let at = h.project(rs_mesh::Vec3::new(pose.pos[0], pose.pos[1], 11.5));
+    // On the top of its bar, where no support stands in front of it.
+    let at = h.project(rs_mesh::Vec3::new(pose.pos[0], pose.pos[1], 13.0));
     right_click_at(&mut h, at);
     h.click("Move to plate");
     // The live plate is greyed: the model is on it already.
