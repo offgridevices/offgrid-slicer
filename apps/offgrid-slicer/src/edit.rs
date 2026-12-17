@@ -1112,6 +1112,12 @@ pub fn plate_warnings(app: &mut App) -> Vec<crate::problems::Warning> {
     } else {
         outside_now(app)
     };
+    // Supports cut back to the plate's edge print; say so.
+    let trimmed = if app.plate_drop.is_some() {
+        None
+    } else {
+        crate::supports::trimmed_note(app)
+    };
     let app = &*app;
     let name = |id: u64| {
         app.scene
@@ -1141,6 +1147,9 @@ pub fn plate_warnings(app: &mut App) -> Vec<crate::problems::Warning> {
             crate::i18n::trf("{} and {} may touch", &[&name(a), &name(b)]),
         )
     }));
+    if let Some(t) = trimmed {
+        w.push(warn(Kind::Outside, t));
+    }
     let cups = crate::model_ops::current_cups(app);
     if !cups.is_empty() {
         w.push(warn(

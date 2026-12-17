@@ -46,6 +46,9 @@ pub struct Built {
     /// last shape while the new one is made).
     pub rafts_current: bool,
     pub notes: Vec<String>,
+    /// Supports cut back to the plate's edge ([`trim_to_plate`]): how many,
+    /// and the most any reached past it, mm.
+    pub trimmed: (usize, f64),
 }
 
 /// Automatic placement settings shown in the panel. A support preset keeps
@@ -594,6 +597,11 @@ impl RaftKey {
     }
 }
 
+/// A support mesh as last built, the plate it was weighed against, and
+/// the mesh cut back to that plate with how far it reached past, mm, when
+/// it could be ([`trim_to_plate`]).
+type Trim = (Arc<Mesh>, [f64; 2], Option<(Arc<Mesh>, f64)>);
+
 /// What is kept between builds so a change rebuilds only what it touched.
 #[derive(Default)]
 pub(crate) struct BuildCaches {
@@ -610,6 +618,11 @@ pub(crate) struct BuildCaches {
     /// Rafts asked for so far: orders them in time (plate versions do
     /// not, since undo brings an earlier one back).
     asks: u64,
+    /// Each support mesh as last built (by its address) with the plate it
+    /// was weighed against and, when it reached past that plate's edge
+    /// and could be cut back, the cut mesh and how far it reached, mm
+    /// ([`trim_to_plate`]). The mesh is held so its address stays its own.
+    trims: HashMap<usize, Trim>,
     /// Supports made again by the last build (the rest were kept).
     pub rebuilt: usize,
     /// Tests: no raft is made in the background while set, so what waits
@@ -766,6 +779,29 @@ fn build_all(app: &mut App, wait: bool) -> Built {
             (asked, made)
         }));
     }
+    // Supports reaching a little past the plate's edge, cut back to it.
+    let plate = [app.printer.size_x_mm, app.printer.size_y_mm];
+    let mut trims = HashMap::with_capacity(meshes.len());
+    let mut trimmed = (0, 0.0f64);
+    for (m, axis) in meshes.iter_mut().zip(&axes) {
+        let (Some(mesh), Some(axis)) = (m.as_mut(), axis) else {
+            continue;
+        };
+        let key = Arc::as_ptr(mesh) as usize;
+        let entry = match caches.trims.remove(&key) {
+            Some(e) if Arc::ptr_eq(&e.0, mesh) && e.1 == plate => e,
+            _ => {
+                let cut = trim_to_plate(mesh, axis, plate).map(|(m, by)| (Arc::new(m), by));
+                (mesh.clone(), plate, cut)
+            }
+        };
+        if let Some((cut, by)) = &entry.2 {
+            *mesh = cut.clone();
+            trimmed = (trimmed.0 + 1, trimmed.1.max(*by));
+        }
+        trims.insert(key, entry);
+    }
+    caches.trims = trims;
     caches.rebuilt = rebuilt;
     app.supports.caches = caches;
     Built {
@@ -775,7 +811,49 @@ fn build_all(app: &mut App, wait: bool) -> Built {
         rafts,
         rafts_current,
         notes,
+        trimmed,
     }
+}
+
+/// `mesh`, a support built along `axis`, cut back to a `plate`-sized
+/// plate's edge, with how far it reached past it (mm), when it reaches
+/// past it by more than [`crate::edit::OUTSIDE_EPS_MM`] and no more than
+/// its shaft is thick, its tip and its foot on the plate: a support
+/// holding a model right at the plate's edge, whose own thickness stands
+/// out (the printer cannot light past its screen anyway). Anything further
+/// out stays as it is, and the plate is not sliced.
+pub(crate) fn trim_to_plate(
+    mesh: &Mesh,
+    axis: &rs_supports::SupportAxis,
+    plate: [f64; 2],
+) -> Option<(Mesh, f64)> {
+    let (hx, hy) = (plate[0] / 2.0, plate[1] / 2.0);
+    let b = mesh.bounds();
+    if b.is_empty() {
+        return None;
+    }
+    let by = (b.max.x - hx)
+        .max(-hx - b.min.x)
+        .max(b.max.y - hy)
+        .max(-hy - b.min.y);
+    let on = |p: Vec3| p.x.abs() <= hx && p.y.abs() <= hy;
+    let thick = axis.shaft_diameter_top.max(axis.shaft_diameter_bottom);
+    if by <= crate::edit::OUTSIDE_EPS_MM || by > thick || !on(axis.tip) || !on(axis.base) {
+        return None;
+    }
+    Some((on_plate(mesh.clone(), plate), by))
+}
+
+/// The supports cut back to the plate's edge, in words; `None` when none
+/// are. The problems card and agents say it so.
+pub fn trimmed_note(app: &mut App) -> Option<String> {
+    let (n, by) = shown(app).trimmed;
+    (n > 0).then(|| {
+        crate::i18n::trf(
+            "{} support(s) at the plate's edge are trimmed by up to {} mm",
+            &[&n, &format!("{by:.1}")],
+        )
+    })
 }
 
 /// How the supports of `object` are built: facets turned with the model's
@@ -933,8 +1011,9 @@ pub fn plain_groups(app: &mut App, plain: &[bool]) -> Vec<Arc<Mesh>> {
 }
 
 /// `raft` cut back to the plate (`size`, centred on the origin): the raft
-/// round feet near the plate's edge would otherwise reach past it. Kept a
-/// micrometre inside, so rounding never puts it over.
+/// round feet near the plate's edge would otherwise reach past it (and a
+/// support, see [`trim_to_plate`]). Kept a micrometre inside, so rounding
+/// never puts it over.
 fn on_plate(mut raft: Mesh, size: [f64; 2]) -> Mesh {
     let inside = |half: f64| (half - 0.001) as f32;
     let (x, y) = (inside(size[0] / 2.0), inside(size[1] / 2.0));

@@ -308,9 +308,11 @@ fn drag_scaling_keeps_to_the_size_limits() {
 
 // ----- outside the printable space: one decision -----------------------------------
 
-/// Supports that stand past the plate's edge, under a model inside it:
-/// marked red, on the problems card, at export, not sliced, and an agent
-/// hears why.
+/// Supports that stand a little past the plate's edge, no more than their
+/// own thickness with tip and foot on the plate, are cut back to the edge
+/// and sliced with a warning that says how far. One whose foot stands off
+/// the plate is not cut: marked red, on the problems card, at export, not
+/// sliced, and an agent hears why.
 #[test]
 fn supports_past_the_edge_are_warned_about() {
     let mut h = Harness::new();
@@ -319,12 +321,42 @@ fn supports_past_the_edge_are_warned_about() {
     h.click("Selected model");
     h.settle();
     let px = h.app.printer.size_x_mm / 2.0;
-    // The tee's slab 0.2 mm inside the edge; its outer supports and raft
-    // reach past it.
+    // The tee's slab 0.2 mm inside the edge; its outer supports reach a
+    // little past it.
     h.agent_ok(
         "set_model_placement",
         json!({"id": id, "position": [px - 15.2, 0.0, h.app.placements[&id].pos[2]]}),
     );
+    h.settle();
+    let out = crate::edit::outside_now(&mut h.app);
+    assert!(out.is_empty(), "trimmed, not refused: {out:?}");
+    h.step(Vec::new());
+    let trimmed = h
+        .app
+        .plate_warnings
+        .iter()
+        .find(|w| w.contains("at the plate's edge are trimmed by up to"))
+        .cloned();
+    assert!(trimmed.is_some(), "{:?}", h.app.plate_warnings);
+    let state = h.agent_ok("get_state", json!({}));
+    assert!(state["outside"].is_null(), "{state}");
+    let t = &state["supports_trimmed"];
+    assert!(t["count"].as_u64().unwrap_or(0) > 0, "{state}");
+    let by = t["up_to_mm"].as_f64().unwrap_or(0.0);
+    assert!(by > 0.0 && by <= 1.5, "{state}");
+    assert_eq!(t["message"].as_str(), trimmed.as_deref(), "{state}");
+
+    // A support leaning out to a foot past the edge stays refused.
+    let b = h.app.scene.object(id).expect("tee").world_bounds();
+    h.app.scene.supports.push(rs_scene::ParametricSupport {
+        id: "out".into(),
+        object_id_tip: Some(crate::supports::obj_key(id)),
+        tip: [b.max.x - 1.0, 0.0, b.min.z + 10.0],
+        tip_normal: [0.0, 0.0, -1.0],
+        base: [px + 4.0, 0.0, 0.0],
+        ..Default::default()
+    });
+    h.app.changed();
     h.settle();
     let out = crate::edit::outside_now(&mut h.app);
     assert!(out.models.is_empty(), "{out:?}");
@@ -358,6 +390,72 @@ fn supports_past_the_edge_are_warned_about() {
         .unwrap_err();
     assert!(e.contains(SUPPORTS_OUT), "{e}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A model right at the plate's front edge, held there by supports, as
+/// automatic supports leave a part nearly as deep as the plate: a support
+/// straight under its edge has its shaft's own thickness cut back to the
+/// plate and the plate slices with a warning; one whose tip leans out past
+/// the edge (a contact facing out and down) reaches further than its
+/// thickness and still stops the slice.
+#[test]
+fn supports_at_the_front_edge_are_trimmed_or_refused() {
+    let mut h = Harness::new();
+    let id = h.add_block([20.0, 20.0, 5.0]);
+    let hy = h.app.printer.size_y_mm / 2.0;
+    let place = |h: &mut Harness, y: f64| {
+        h.agent_ok(
+            "set_model_placement",
+            json!({"id": id, "position": [0.0, y, 5.0]}),
+        );
+    };
+    place(&mut h, 0.0);
+    let b = h.app.scene.object(id).expect("block").world_bounds();
+    place(&mut h, -hy + 0.3 - b.min.y);
+    let b = h.app.scene.object(id).expect("block").world_bounds();
+    assert!((b.min.y - (-hy + 0.3)).abs() < 1e-6, "{b:?}");
+    assert!(b.min.z > 4.0, "{b:?}");
+    let support = |name: &str, x: f64, normal: [f64; 3]| rs_scene::ParametricSupport {
+        id: name.into(),
+        object_id_tip: Some(crate::supports::obj_key(id)),
+        tip: [x, b.min.y, b.min.z],
+        tip_normal: normal,
+        base: [x, b.min.y + 3.0, 0.0],
+        ..Default::default()
+    };
+    h.app
+        .scene
+        .supports
+        .push(support("edge", -5.0, [0.0, 0.0, -1.0]));
+    h.app.changed();
+    h.settle();
+    let out = crate::edit::outside_now(&mut h.app);
+    assert!(out.is_empty(), "{out:?}");
+    let state = h.agent_ok("get_state", json!({}));
+    assert_eq!(state["supports_trimmed"]["count"], 1, "{state}");
+    assert!(state["outside"].is_null(), "{state}");
+    to_export(&mut h);
+    assert!(fresh(&h), "not sliced: {:?}", h.labels());
+
+    // Leaning out like the contacts on a curved underside at the edge.
+    h.app
+        .scene
+        .supports
+        .push(support("lean", 5.0, [0.0, -0.6, -0.8]));
+    h.app.changed();
+    h.settle();
+    let out = crate::edit::outside_now(&mut h.app);
+    let state = h.agent_ok("get_state", json!({}));
+    assert!(
+        out.supports && out.sides[2] && out.models.is_empty(),
+        "{out:?} {}",
+        state["supports_trimmed"]
+    );
+    assert_eq!(
+        state["outside"]["not_sliced_because"], SUPPORTS_OUT,
+        "{state}"
+    );
+    assert_eq!(state["supports_trimmed"]["count"], 1, "{state}");
 }
 
 /// A model taller than the printer is not sliced by the Export step, as

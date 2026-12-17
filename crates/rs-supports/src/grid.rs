@@ -10,6 +10,11 @@
 //!
 //! The grid is fixed to the model ([`GridOptions::origin`]), so the same
 //! model gets the same columns wherever it stands on the plate.
+//!
+//! A support whose straight shaft leans from a high tip to a foot far out
+//! on the plate is first bent down beside the model instead
+//! ([`bend_beside`]), as a support placed by hand is: its foot then stands
+//! near the model rather than spreading the raft out across the plate.
 
 use std::collections::BTreeMap;
 
@@ -39,6 +44,19 @@ const ABOVE_FOOT_MM: f64 = 1.0;
 /// roof close to the plate still gathers on a few columns.
 const SHORT_TIPS: [f64; 2] = [2.0 / 3.0, 1.0 / 2.0];
 const SHORTEST_TIP_MM: f64 = 1.0;
+
+/// A support whose foot stands further than this out from under its tip
+/// join, mm, is bent down beside the model when it can be
+/// ([`bend_beside`]). Nearer leans are kept: bending them too left rafts
+/// smaller than models of the same shape need.
+const FAR_LEAN_MM: f64 = 15.0;
+
+/// A bent shaft runs out at 45° from its tip join, in steps of this, mm,
+/// up to [`BEND_RUN_MM`], and bends no lower than [`MIN_BEND_Z`] over the
+/// plate (as a support placed by hand: see `crate::route`).
+const BEND_STEP_MM: f64 = 1.0;
+const BEND_RUN_MM: f64 = 25.0;
+const MIN_BEND_Z: f64 = 1.0;
 
 /// Where the grid's nodes are.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -76,10 +94,14 @@ pub struct GridReport {
     pub branches: usize,
     /// Plate-standing supports left where they fell.
     pub alone: usize,
+    /// Supports bent down beside the model instead of leaning far out.
+    pub bent: usize,
 }
 
 /// Gathers the plate-standing supports of `supports` at the nodes of
-/// `grid`, in place: each joins the node nearest its foot; the tallest of
+/// `grid`, in place: a support leaning to a foot more than
+/// [`FAR_LEAN_MM`] out from under its tip join is bent down nearer the model when
+/// it can be ([`bend_beside`]); then each joins the node nearest its foot; the tallest of
 /// a node that reaches it leaning at most `max_lean_deg` from vertical,
 /// with room (on a `plate_mm` plate when given), stands on it; the others
 /// branch off that pillar — or, failing that, the nearest other pillar
@@ -98,6 +120,30 @@ pub fn stand_on_grid(
     parenting: &ParentingOptions,
 ) -> GridReport {
     let mut report = GridReport::default();
+    {
+        let axes: Vec<_> = {
+            let b = SupportBuilder::new(supports, options);
+            (0..supports.len()).map(|i| b.axis(i)).collect()
+        };
+        for (s, axis) in supports.iter_mut().zip(&axes) {
+            let Some(axis) = axis else {
+                continue;
+            };
+            let out = (s.base[0] - axis.tip_join.x).hypot(s.base[1] - axis.tip_join.y);
+            if s.mini
+                || s.base_on_model
+                || s.parent_base_id.is_some()
+                || s.parent_tip_id.is_some()
+                || out <= FAR_LEAN_MM
+            {
+                continue;
+            }
+            if let Some(b) = bend_beside(s, axis, bvh, options, plate_mm) {
+                *s = b;
+                report.bent += 1;
+            }
+        }
+    }
     let axes: Vec<_> = {
         let b = SupportBuilder::new(supports, options);
         (0..supports.len()).map(|i| b.axis(i)).collect()
@@ -272,6 +318,78 @@ pub fn stand_on_grid(
     report
 }
 
+/// `s`, standing on the plate under a shaft leaning from its tip join,
+/// bent instead: its shaft runs 45° down from the tip join, along its
+/// lean first and then in the other seven headings around, to the nearest
+/// point from which it drops straight to the plate with room for its
+/// foot; the bend nearest under the tip join is kept. `None` when no bend
+/// stands at least a millimetre nearer under the tip join than the lean.
+fn bend_beside(
+    s: &ParametricSupport,
+    axis: &SupportAxis,
+    bvh: &Bvh,
+    options: &BuildOptions,
+    plate_mm: Option<[f64; 2]>,
+) -> Option<ParametricSupport> {
+    let join = axis.tip_join;
+    let (dx, dy) = (s.base[0] - join.x, s.base[1] - join.y);
+    let lean = dx.hypot(dy);
+    let heading = dy.atan2(dx);
+    let settings = s
+        .settings
+        .clone()
+        .unwrap_or_else(|| options.fallback.clone());
+    let base = settings
+        .base
+        .clone()
+        .or_else(|| options.fallback.base.clone())
+        .unwrap_or_default();
+    let tip_d = settings.tip.as_ref().map_or(0.0, |t| t.diameter);
+    let radius = tip_d.max(base.join_diameter) / 2.0 + 0.2;
+    let bent_at = |p: Vec3| {
+        let mut b = base.clone();
+        b.join_length = p.z;
+        ParametricSupport {
+            base: [p.x, p.y, 0.0],
+            base_normal: [0.0, 0.0, 1.0],
+            base_on_model: false,
+            settings: Some(rs_scene::SupportSettings {
+                base: Some(b),
+                ..settings.clone()
+            }),
+            ..s.clone()
+        }
+    };
+    let slope = std::f64::consts::FRAC_1_SQRT_2;
+    let mut best: Option<(f64, ParametricSupport)> = None;
+    for k in [0, 1, -1, 2, -2, 3, -3, 4] {
+        let h = heading + f64::from(k) * std::f64::consts::FRAC_PI_4;
+        let dir = Vec3::new(h.cos() * slope, h.sin() * slope, -slope);
+        let steps = (BEND_RUN_MM / BEND_STEP_MM) as usize;
+        for step in 1..=steps {
+            let run = step as f64 * BEND_STEP_MM;
+            let across = run * slope;
+            if best.as_ref().is_some_and(|(d, _)| across >= *d) {
+                break;
+            }
+            let p = join + dir * run;
+            // Lower down, or through the model, a longer run only gets
+            // worse.
+            if p.z < MIN_BEND_Z || !clear_rod(bvh, join, p, radius) {
+                break;
+            }
+            let bent = bent_at(p);
+            let fits = PlateFit::of(&bent, plate_mm).is_some_and(|fit| fit.clear(bvh, p.x, p.y))
+                && support_fits(&bent, bvh, plate_mm);
+            if fits {
+                best = Some((across, bent));
+                break;
+            }
+        }
+    }
+    best.filter(|(d, _)| *d + 1.0 <= lean).map(|(_, b)| b)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -315,6 +433,7 @@ mod tests {
         };
         let (r, here) = place(0.0);
         assert_eq!(r.pillars + r.branches + r.alone, 28, "{r:?}");
+        assert_eq!(r.bent, 0, "{r:?}");
         assert!(r.pillars <= 9 && r.branches >= 14, "{r:?}");
         for s in here.iter().filter(|s| s.parent_base_id.is_none()) {
             let node = (s.base[0] - 6.0) / 5.0;
@@ -330,5 +449,63 @@ mod tests {
             assert!((a.base[0] + 37.3 - b.base[0]).abs() < 1e-9);
             assert_eq!(a.parent_base_id, b.parent_base_id);
         }
+    }
+
+    /// A tip high under a roof, a block below it in the way: leaning
+    /// straight past the block's top edge puts the foot far out; bent, the
+    /// shaft runs out at 45° and drops straight down just past the block,
+    /// its foot clear of it, so the raft stays close around the model.
+    #[test]
+    fn a_far_leaning_support_bends_down_beside_the_model() {
+        let mut m = cuboid(Vec3::new(-10.0, -10.0, 45.0), Vec3::new(10.0, 10.0, 47.0));
+        m.append(&cuboid(
+            Vec3::new(-8.0, -8.0, 0.0),
+            Vec3::new(8.0, 8.0, 25.0),
+        ));
+        let bvh = Bvh::build(&m);
+        let settings = SupportPreset::Medium.settings();
+        let down = support_at([0.0, 0.0, 45.0], [0.0, 0.0, -1.0], None, settings, &m, &bvh);
+        let mut leaning = crate::place::route_to_plate(&down, &bvh, 35.0, None).expect("a lean");
+        leaning.id = "s".into();
+        let out = |s: &ParametricSupport| s.base[0].hypot(s.base[1]);
+        let before = out(&leaning);
+        assert!(
+            before > FAR_LEAN_MM + 3.0 && !leaning.base_on_model,
+            "{before} {leaning:?}"
+        );
+        let mut supports = vec![leaning];
+        let options = BuildOptions::default();
+        let r = stand_on_grid(
+            &mut supports,
+            &bvh,
+            &options,
+            &GridOptions {
+                pitch_mm: 5.0,
+                origin: [0.0, 0.0],
+            },
+            35.0,
+            None,
+            &ParentingOptions::default(),
+        );
+        assert_eq!(r.bent, 1, "{r:?}");
+        let s = &supports[0];
+        let after = out(s);
+        // Past the block's side (8 mm) by the foot disc's 4.5 mm and its
+        // margin, well inside the lean.
+        assert!(
+            after > 12.5 && after < 14.5 && after + 3.0 < before,
+            "{after} vs {before}"
+        );
+        assert!(!s.base_on_model && s.base[2] == 0.0, "{s:?}");
+        assert!(support_fits(s, &bvh, None));
+        // The builder bends the shaft where it was found room, below the
+        // tip join by as much as it runs out.
+        let a = crate::support_axis(s, &options);
+        assert!((a.base_join.x - s.base[0]).abs() < 1e-9, "{a:?}");
+        let run = (a.tip_join - a.base_join).length();
+        assert!(
+            ((a.tip_join.z - a.base_join.z) - run * std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-6
+        );
+        assert!(a.base_join.z > 25.0, "{a:?}");
     }
 }

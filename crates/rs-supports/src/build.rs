@@ -208,7 +208,7 @@ impl<'a> SupportBuilder<'a> {
         for p in &self.parts[i] {
             b.add(p);
         }
-        b.into_mesh()
+        above_plate(b.into_mesh())
     }
 
     /// All supports in one mesh: closed parts that may overlap (slice with
@@ -218,7 +218,7 @@ impl<'a> SupportBuilder<'a> {
         for p in self.parts.iter().flatten() {
             b.add(p);
         }
-        b.into_mesh()
+        above_plate(b.into_mesh())
     }
 
     /// Where plate-standing supports touch the plate and how far their
@@ -366,7 +366,7 @@ impl BuildCache {
                 for t in &p.parts {
                     b.add(t);
                 }
-                Arc::new(b.into_mesh())
+                Arc::new(above_plate(b.into_mesh()))
             })
             .collect();
         for (p, mesh) in pending.into_iter().zip(made) {
@@ -531,6 +531,17 @@ pub fn support_axis(support: &ParametricSupport, options: &BuildOptions) -> Supp
     SupportBuilder::new(&one, options)
         .axis(0)
         .expect("one support resolves")
+}
+
+/// `mesh` cut off at the plate's top: nothing of a support prints below
+/// it. A foot standing on a model's floor just above the plate sinks into
+/// that floor by its penetration, and would reach a little under the
+/// plate.
+fn above_plate(mut mesh: Mesh) -> Mesh {
+    for p in &mut mesh.positions {
+        p[2] = p[2].max(0.0);
+    }
+    mesh
 }
 
 /// Mesh of one support on its own (parents, if any, are not consulted).
@@ -1209,6 +1220,31 @@ mod tests {
         };
         let m = build_support_mesh(&s, &raft);
         assert!(m.bounds().max.x < 1.0);
+    }
+
+    /// A support standing on a model's floor 0.03 mm above the plate (a
+    /// gear standing on the plate, held up inside between its teeth): its
+    /// foot sinks into the floor by its penetration, never below the plate.
+    #[test]
+    fn a_foot_just_above_the_plate_stays_above_it() {
+        let s = ParametricSupport {
+            base_on_model: true,
+            ..support("a", [0.0, 0.0, 2.05], [0.0, 0.0, -1.0], [0.0, 0.0, 0.03])
+        };
+        let o = BuildOptions::default();
+        let m = build_support_mesh(&s, &o);
+        assert!(m.bounds().min.z >= 0.0, "{:?}", m.bounds());
+        assert!(m.bounds().min.z < 0.03, "{:?}", m.bounds());
+        let one = [s];
+        for m in [
+            SupportBuilder::new(&one, &o).combined_mesh(),
+            BuildCache::default().build(&one, &o).supports[0]
+                .mesh
+                .as_ref()
+                .clone(),
+        ] {
+            assert!(m.bounds().min.z >= 0.0, "{:?}", m.bounds());
+        }
     }
 
     /// The user's close-up: where a shaft meets its join, two octagons of

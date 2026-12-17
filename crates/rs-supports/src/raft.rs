@@ -396,8 +396,11 @@ fn pixels(
 }
 
 /// The `triangle` raft: a pad under every plate foot, the feet joined
-/// by bars along their Delaunay triangulation (bars much longer than the
-/// usual one are left out; they would sag and add little).
+/// by bars along their Delaunay triangulation. Bars much longer than the
+/// usual one are left out (they add resin to peel and little hold), but
+/// never so many that the raft falls apart: the shortest of them that
+/// join the pieces left stay, so every foot stands on one raft, which
+/// holds better and peels as one.
 fn web(input: &RaftInput<'_>, b: &mut MeshBuilder) -> Result<(), RaftError> {
     let s = input.settings;
     let mut feet: Vec<(f64, f64, f64)> = Vec::new();
@@ -428,12 +431,49 @@ fn web(input: &RaftInput<'_>, b: &mut MeshBuilder) -> Result<(), RaftError> {
         .get(lengths.len() / 2)
         .map_or(f64::INFINITY, |m| m * 3.0);
     let profile = bar_profile(s.wall.max(0.3), s.size);
-    for e in &edges {
-        if length(e) <= longest {
-            b.add_some(bar(points[e.0], points[e.1], &profile, &Mat4::IDENTITY));
-        }
+    for e in joined(&edges, points.len(), |e| length(e) <= longest, length) {
+        b.add_some(bar(points[e.0], points[e.1], &profile, &Mat4::IDENTITY));
     }
     Ok(())
+}
+
+/// The `edges` that `keep` picks, then the shortest others (by `length`)
+/// that join what those leave apart, until all of the `n` points that
+/// `edges` connect hang together, as few as it takes (Kruskal's way).
+fn joined(
+    edges: &[(usize, usize)],
+    n: usize,
+    keep: impl Fn(&(usize, usize)) -> bool,
+    length: impl Fn(&(usize, usize)) -> f64,
+) -> Vec<(usize, usize)> {
+    fn find(root: &mut [usize], mut i: usize) -> usize {
+        while root[i] != i {
+            root[i] = root[root[i]];
+            i = root[i];
+        }
+        i
+    }
+    let mut root: Vec<usize> = (0..n).collect();
+    let mut out = Vec::new();
+    let mut rest = Vec::new();
+    for &e in edges {
+        if keep(&e) {
+            let (a, b) = (find(&mut root, e.0), find(&mut root, e.1));
+            root[a] = b;
+            out.push(e);
+        } else {
+            rest.push(e);
+        }
+    }
+    rest.sort_by(|a, b| length(a).total_cmp(&length(b)));
+    for e in rest {
+        let (a, b) = (find(&mut root, e.0), find(&mut root, e.1));
+        if a != b {
+            root[a] = b;
+            out.push(e);
+        }
+    }
+    out
 }
 
 /// Edges of the Delaunay triangulation of `p` (Bowyer–Watson); points all
@@ -1504,6 +1544,40 @@ mod tests {
         let bvh = rs_mesh::Bvh::build(&raft);
         assert!(hits(&bvh, Vec3::new(0.0, -4.0, 5.0)) > 0);
         assert_eq!(hits(&bvh, Vec3::new(-3.0, 3.0, 5.0)), 0);
+    }
+
+    /// A foot standing far from the others still joins them: by the
+    /// shortest bar there is, so the raft stays one piece.
+    #[test]
+    fn web_keeps_a_far_foot_joined() {
+        let model = cuboid(Vec3::new(-10.0, -5.0, 5.0), Vec3::new(40.0, 5.0, 15.0));
+        let mut feet: Vec<(Vec3, f64)> = Vec::new();
+        for i in 0..5 {
+            for j in 0..3 {
+                feet.push((Vec3::new(i as f64 * 2.0, j as f64 * 2.0, 0.0), 0.5));
+            }
+        }
+        // 30 mm away, past three times the usual 2 mm bar.
+        feet.push((Vec3::new(38.0, 2.0, 0.0), 0.5));
+        let raft = build(&RaftShape::Web.defaults(), &model, &feet);
+        let bvh = rs_mesh::Bvh::build(&raft);
+        for x in [12.0, 20.0, 30.0, 36.0] {
+            assert!(hits(&bvh, Vec3::new(x, 2.0, 5.0)) > 0, "no bar at x = {x}");
+        }
+        // Only that one long bar: none from the far foot to a farther corner.
+        assert_eq!(hits(&bvh, Vec3::new(20.0, 0.6, 5.0)), 0);
+    }
+
+    #[test]
+    fn joined_adds_the_fewest_shortest_bars() {
+        // Two pairs 1 apart, the pairs 10 and 12 apart: one long bar joins.
+        let p: [(f64, f64); 4] = [(0.0, 0.0), (1.0, 0.0), (11.0, 0.0), (12.0, 0.0)];
+        let edges = [(0, 1), (2, 3), (1, 2), (0, 3)];
+        let len = |&(a, b): &(usize, usize)| (p[a].0 - p[b].0).abs();
+        let e = joined(&edges, 4, |e| len(e) < 5.0, len);
+        assert_eq!(e, [(0, 1), (2, 3), (1, 2)]);
+        // All kept: nothing added.
+        assert_eq!(joined(&edges, 4, |_| true, len).len(), 4);
     }
 
     #[test]
