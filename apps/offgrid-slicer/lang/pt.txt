@@ -2211,6 +2211,7 @@ waiting…	aguardando…
 {} suction cup(s): pockets that seal against the film; add a drain hole	{} ventosa(s): cavidades que vedam contra o filme; adicione um furo de drenagem
 {} suction cup(s): see Suction cups in the Prepare panel	{} ventosa(s): veja Ventosas no painel Preparar
 {} support object(s) in the file were left out	{} objeto(s) de suporte no arquivo foram deixados de fora
+{} support(s) at the plate's edge are trimmed by up to {} mm	{} suporte(s) na borda da placa são aparados em até {} mm
 {} support(s) may pass through the model	{} suporte(s) podem atravessar o modelo
 {} support(s) no longer fit and were removed	{} suporte(s) já não cabem e foram removidos
 {} support(s) now branch off a neighbour	{} suporte(s) agora se ramificam de um vizinho

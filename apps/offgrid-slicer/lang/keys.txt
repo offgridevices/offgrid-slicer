@@ -2719,6 +2719,7 @@ waiting…
 {} suction cup(s): see Suction cups in the Prepare panel
 {} support object(s) in the file were left out
 {} support(s) are copies standing exactly on another: each prints twice
+{} support(s) at the plate's edge are trimmed by up to {} mm
 {} support(s) may pass through the model
 {} support(s) no longer fit and were removed
 {} support(s) now branch off a neighbour

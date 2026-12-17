@@ -2211,6 +2211,7 @@ waiting…	ожидание…
 {} suction cup(s): pockets that seal against the film; add a drain hole	Присосок: {} — полости, прилипающие к плёнке; добавьте дренажное отверстие
 {} suction cup(s): see Suction cups in the Prepare panel	Присосок: {} — см. «Присоски» на панели «Подготовка»
 {} support object(s) in the file were left out	пропущено объектов поддержек из файла: {}
+{} support(s) at the plate's edge are trimmed by up to {} mm	Поддержек у края платформы: {} — обрезаны не более чем на {} мм
 {} support(s) may pass through the model	Поддержек, которым разрешено проходить сквозь модель: {}
 {} support(s) no longer fit and were removed	Поддержек больше не помещается, они удалены: {}
 {} support(s) now branch off a neighbour	Поддержек, теперь ответвляющихся от соседней: {}

@@ -36,25 +36,35 @@ fn outside(h: &mut Harness) -> crate::edit::Outside {
     crate::edit::outside_now(&mut h.app)
 }
 
-/// A tee on supports and a raft, slid towards the plate's right edge
-/// until its raft reaches past it while the model itself stays inside:
-/// the plate P leaves when stopped before arranging.
-fn raft_past_the_edge(h: &mut Harness) -> u64 {
+/// A tee on supports and a raft near the plate's right edge, one support
+/// leaning out from under its slab to a foot past the edge while the model
+/// itself stays inside: the plate P leaves when stopped before arranging.
+/// (A support standing out by no more than its own thickness, its tip and
+/// foot on the plate, is cut back to the plate and sliced instead.)
+fn supports_past_the_edge(h: &mut Harness) -> u64 {
     let id = h.add_tee();
     h.click("1  Prepare");
     h.click("Selected model");
     h.settle();
     assert!(!h.app.scene.supports.is_empty(), "no supports");
-    for _ in 0..400 {
-        let o = outside(h);
-        if o.supports && o.models.is_empty() {
-            h.settle();
-            return id;
-        }
-        assert!(o.models.is_empty(), "the model went past before its raft");
-        shift_x(h, id, 0.5);
-    }
-    panic!("the raft never reached past the edge");
+    let edge = h.app.printer.size_x_mm / 2.0;
+    let b = h.app.scene.object(id).expect("tee").world_bounds();
+    shift_x(h, id, edge - 5.0 - b.max.x);
+    let b = h.app.scene.object(id).expect("tee").world_bounds();
+    // The slab's underside is 10 mm above the tee's foot.
+    h.app.scene.supports.push(rs_scene::ParametricSupport {
+        id: "out".into(),
+        object_id_tip: Some(crate::supports::obj_key(id)),
+        tip: [b.max.x - 1.0, 0.0, b.min.z + 10.0],
+        tip_normal: [0.0, 0.0, -1.0],
+        base: [edge + 4.0, 0.0, 0.0],
+        ..Default::default()
+    });
+    h.app.changed();
+    h.settle();
+    let o = outside(h);
+    assert!(o.supports && o.models.is_empty(), "{o:?}");
+    id
 }
 
 fn print_fixes(h: &mut Harness) -> Vec<Value> {
@@ -75,15 +85,15 @@ fn sliced(h: &mut Harness) -> bool {
     fresh(h)
 }
 
-/// The raft past the edge: Preview says why it is not sliced and offers
+/// A support past the edge: Preview says why it is not sliced and offers
 /// the arrange, by click (light) and by agent (dark); either arranges the
 /// plate in one undo step, and the plate is then sliced.
 #[test]
-fn a_raft_past_the_edge_offers_arrange_and_it_slices() {
+fn supports_past_the_edge_offer_arrange_and_it_slices() {
     for dark in [false, true] {
         let mut h = Harness::new();
         h.mac_dark(dark);
-        let id = raft_past_the_edge(&mut h);
+        let id = supports_past_the_edge(&mut h);
         let checks = crate::panels::print_checks(&mut h.app);
         let refusal = checks.last().expect("a check");
         assert!(
@@ -102,7 +112,7 @@ fn a_raft_past_the_edge_offers_arrange_and_it_slices() {
         h.click("2  Preview");
         h.settle();
         assert_eq!(h.app.screen, Screen::Preview);
-        assert!(!sliced(&mut h), "sliced with the raft past the edge");
+        assert!(!sliced(&mut h), "sliced with a support past the edge");
         assert!(h.has(&refusal.text), "{:?}", h.labels());
         assert!(h.has(BUTTON), "{:?}", h.labels());
         h.picture(&format!(

@@ -2211,6 +2211,7 @@ waiting…	warte…
 {} suction cup(s): pockets that seal against the film; add a drain hole	{} Saugnapf/-näpfe: Hohlräume, die sich an der Folie festsaugen; ein Ablaufloch hinzufügen
 {} suction cup(s): see Suction cups in the Prepare panel	{} Saugnapf/-näpfe: siehe Saugnäpfe in der Vorbereiten-Leiste
 {} support object(s) in the file were left out	{} Stützobjekt(e) in der Datei wurde(n) weggelassen
+{} support(s) at the plate's edge are trimmed by up to {} mm	{} Stütze(n) am Plattenrand werden um bis zu {} mm gekürzt
 {} support(s) may pass through the model	{} Stütze(n) dürfen durch das Modell gehen
 {} support(s) no longer fit and were removed	{} Stütze(n) passen nicht mehr und wurden entfernt
 {} support(s) now branch off a neighbour	{} Stütze(n) zweigen jetzt von einer Nachbarstütze ab

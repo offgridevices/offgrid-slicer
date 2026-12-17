@@ -694,8 +694,8 @@ fn outside_detection_for_turned_and_scaled_models() {
     assert!(!h.app.plate_warnings.is_empty(), "no plate warning");
 }
 
-/// Supports that stand past the plate's edge, under a model inside it,
-/// are warned about.
+/// Supports that stand a little past the plate's edge, under a model
+/// inside it, are cut back to the edge with a warning, not marked red.
 #[test]
 fn supports_past_the_edge_are_warned_about() {
     let mut h = Harness::new();
@@ -704,26 +704,29 @@ fn supports_past_the_edge_are_warned_about() {
     h.click("Selected model");
     h.settle();
     let px = h.app.printer.size_x_mm / 2.0;
-    // The tee's slab 0.2 mm inside the edge; its outer supports and raft
-    // reach past it.
+    // The tee's slab 0.2 mm inside the edge; its outer supports reach a
+    // little past it.
     h.agent_ok(
         "set_model_placement",
         json!({"id": id, "position": [px - 15.2, 0.0, h.app.placements[&id].pos[2]]}),
     );
     h.settle();
     assert!(crate::edit::outside_plate(&h.app).is_empty());
-    assert!(crate::edit::outside_now(&mut h.app).supports);
+    assert!(!crate::edit::outside_now(&mut h.app).supports);
     h.step(Vec::new());
-    let red = crate::edit::outside_now(&mut h.app).sides;
-    eprintln!(
-        "red edge marks: {red:?}; export checks: {:?}",
-        crate::panels::export_checks(&mut h.app)
-    );
-    assert!(red[1], "no red mark at +X");
     assert!(
-        !h.app.plate_warnings.is_empty() || !crate::panels::export_checks(&mut h.app).is_empty(),
-        "no warning on the card or at export for supports past the edge"
+        !crate::edit::outside_now(&mut h.app).sides[1],
+        "red mark at +X"
     );
+    assert!(
+        h.app
+            .plate_warnings
+            .iter()
+            .any(|w| w.contains("at the plate's edge are trimmed by up to")),
+        "no warning for supports cut at the edge: {:?}",
+        h.app.plate_warnings
+    );
+    assert!(crate::panels::export_checks(&mut h.app).is_empty());
 }
 
 // ----- plates --------------------------------------------------------------------
