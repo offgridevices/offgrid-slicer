@@ -3545,7 +3545,15 @@ mod tests {
     #[test]
     fn option_shift_p_branches_the_selected_supports() {
         let mut h = Harness::new();
-        support_tee(&mut h);
+        // Placed off the plate grid and without branching: on the grid
+        // every tip under the tee's bar branches off a column already,
+        // leaving none to branch.
+        h.add_tee();
+        h.click("1  Prepare");
+        h.app.supports.auto.snap_grid = false;
+        h.app.supports.auto.branches = false;
+        h.click("Selected model");
+        h.settle();
         let branched = |h: &Harness| {
             h.app
                 .scene
