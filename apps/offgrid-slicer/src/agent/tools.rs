@@ -1663,6 +1663,9 @@ fn hollow_json(o: &rs_scene::SceneObject) -> Option<Value> {
 
 fn state(app: &mut App, ctx: &egui::Context, in_sight: &std::collections::HashSet<u64>) -> Value {
     let outside = crate::edit::outside_now(app);
+    // Supports cut back to the plate's edge (they print; said so).
+    let trimmed =
+        crate::supports::trimmed_note(app).map(|n| (n, crate::supports::shown(app).trimmed));
     let checks = crate::panels::print_checks(app);
     let problems: Vec<&String> = checks.iter().map(|c| &c.text).collect();
     let fixes: Vec<Value> = checks
@@ -1950,6 +1953,13 @@ fn state(app: &mut App, ctx: &egui::Context, in_sight: &std::collections::HashSe
                 .map(|(n, _)| *n)
                 .collect::<Vec<_>>(),
             "not_sliced_because": why,
+        });
+    }
+    if let Some((note, (count, by))) = &trimmed {
+        v["supports_trimmed"] = json!({
+            "count": count,
+            "up_to_mm": (by * 100.0).round() / 100.0,
+            "message": note,
         });
     }
     if let [a, b] = app.measure.as_slice() {
