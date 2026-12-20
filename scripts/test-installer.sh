@@ -94,7 +94,8 @@ pack "$T/armonly" 0.0.2 arm64
 
 # ---------------------------------------------------------------------------
 # The pretend GitHub Releases: files from $T, and under /cut/ the same files, but
-# a .zip is sent only half way before the connection closes.
+# a .zip is sent only half way before the connection closes. Under /busy/
+# each is there only the second time it is asked for.
 cat > "$T/server.py" <<'PY'
 import http.server, os, sys
 root = sys.argv[1]
@@ -104,6 +105,15 @@ class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
     def do_GET(self):
+        if self.path.startswith('/busy/'):
+            # Every file is refused once, as by a server busy for now.
+            with open(os.path.join(root, 'busy'), 'a+') as f:
+                f.seek(0)
+                first = self.path not in f.read().split()
+                f.write(self.path + '\n')
+            if first:
+                return self.send_error(503)
+            self.path = self.path[len('/busy'):]
         if self.path.startswith('/cut/') and self.path.endswith('.zip'):
             p = os.path.join(root, self.path[len('/cut/'):].lstrip('/'))
             data = open(p, 'rb').read()
@@ -198,7 +208,8 @@ run good --prefix "$T/apps" --yes --no-open --version 0.0.1; code=$?
 check "--version 0.0.1 goes back to 0.0.1" [ $code = 0 ] && [ "$(version_of "$T/apps")" = 0.0.1 ]
 
 run good --prefix "$T/apps" --version 9.9.9; code=$?
-check "--version 9.9.9: there is no such version" [ $code = 1 ] && has "no OffGrid Slicer version 9.9.9"
+check "--version 9.9.9: refused" [ $code = 1 ]
+check "  says there is no such version" has "no OffGrid Slicer version 9.9.9"
 
 echo
 echo "Never replaces another app"
@@ -231,14 +242,22 @@ run badsum --prefix "$T/apps-bad" --no-open; code=$?
 check "wrong fingerprint: refused" [ $code = 1 ] && has "fingerprint is wrong"
 check "  nothing installed, nothing left over" [ ! -e "$T/apps-bad/OffGrid Slicer.app" ] && no_leftovers "$T/apps-bad"
 run short --prefix "$T/apps-bad" --no-open; code=$?
-check "half a file on the server: refused as cut off" [ $code = 1 ] && has "cut off"
+check "half a file on the server: refused" [ $code = 1 ]
+check "  says it was cut off" has "cut off"
 check "  nothing installed, nothing left over" [ ! -e "$T/apps-bad/OffGrid Slicer.app" ] && no_leftovers "$T/apps-bad"
 curl -fsS "$url/good/install.sh" | env TMPDIR="$T/tmp" OFFGRID_SLICER_NO_TTY=1 sh -s -- \
   --base-url "$url/cut/good" --prefix "$T/apps-bad" --no-open > "$T/out.txt" 2>&1; code=$?
-check "connection closed half way: refused as cut off" [ $code = 1 ] && has "cut off"
+check "connection closed half way: refused" [ $code = 1 ]
+check "  says it was cut off" has "cut off before the end"
 check "  nothing installed, nothing left over" [ ! -e "$T/apps-bad/OffGrid Slicer.app" ] && no_leftovers "$T/apps-bad"
 env TMPDIR="$T/tmp" sh "$installer" --base-url "http://127.0.0.1:1" --prefix "$T/apps-bad" > "$T/out.txt" 2>&1; code=$?
-check "site unreachable: says so plainly" [ $code = 1 ] && has "Couldn't reach"
+check "site unreachable: refused" [ $code = 1 ]
+check "  says so plainly" has "Couldn't reach 127.0.0.1:1"
+check "  says to check the Mac is online" has "Check this Mac is online"
+check "  with nothing from the tools themselves" sh -c '! grep -qE "^(cat|grep):" "$1"' _ "$T/out.txt"
+env TMPDIR="$T/tmp" OFFGRID_SLICER_NO_TTY=1 sh "$installer" --base-url "$url/busy/good" --prefix "$T/apps-busy" --no-open > "$T/out.txt" 2>&1; code=$?
+check "server busy at first: tried again, and installed" [ $code = 0 ]
+check "  each file was asked for twice" [ "$(sort "$T/busy" | uniq -c | awk '$1 != 2' | wc -l | tr -d ' ')" = 0 ]
 env TMPDIR="$T/tmp" sh "$installer" --base-url "http://example.com" --prefix "$T/apps-bad" > "$T/out.txt" 2>&1; code=$?
 check "plain http to another computer: refused" [ $code = 1 ] && has "must start with https://"
 half=$(( $(wc -c < "$installer") / 2 ))

@@ -205,7 +205,7 @@ if [ ! -x "$CARGO_HOME/bin/rustup" ]; then
   rm -f "$init"
   url="https://static.rust-lang.org/rustup/archive/$version/$platform/rustup-init"
   printf 'Downloading %s\n' "$url"
-  if ! /usr/bin/curl --proto '=https' --tlsv1.2 -fSL --retry 2 -o "$init" "$url" > "$logs/3-rust.log" 2>&1; then
+  if ! download "$url" "$init" > "$logs/3-rust.log" 2>&1; then
     rm -f "$init"
     fail "Downloading Rust (is the Mac online?)" "$logs/3-rust.log"
   fi
