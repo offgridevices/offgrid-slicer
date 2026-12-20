@@ -952,7 +952,7 @@ fn place(
             }
         }
     }
-    // Whether a tip has room where it would go, and stands on the plate.
+    // The support a tip would get where it would go, if it has room.
     let stands = |c: &Candidate, settings: &SupportSettings| {
         place_tip(
             *c,
@@ -963,7 +963,6 @@ fn place(
             opts.max_lean_deg,
             opts.plate_mm,
         )
-        .map(|s| !s.base_on_model)
     };
     // Steadying tips first: the load budget counts what they hold, so only
     // those with room are kept. Around a place without, the next ones have
@@ -1015,7 +1014,16 @@ fn place(
             {
                 continue;
             }
-            if stands(&c, &opts.settings) == Some(true) {
+            // A tip that fits only leaning has the wall beside the ledge in
+            // its way: it would print into the wall before the ledge.
+            let upright = |n: [f64; 3]| {
+                let n = rs_mesh::Vec3::new(n[0], n[1], n[2]);
+                [c.normal, -rs_mesh::Vec3::Z]
+                    .into_iter()
+                    .any(|d| (n - d).length() < 1e-6)
+            };
+            if stands(&c, &opts.settings).is_some_and(|s| !s.base_on_model && upright(s.tip_normal))
+            {
                 kept.insert(c.point);
                 chosen.push((c, Kind::Overhang, 0));
                 n += 1;
@@ -1309,7 +1317,10 @@ fn place(
                 pitch_mm: pitch,
                 origin,
                 own_node_above_mm: narrow_footing(&under, model)
-                    .filter(|f| f.long < SLENDER_SHARE * model.bounds().max.z)
+                    .filter(|f| {
+                        let height = model.bounds().max.z;
+                        f.hi - f.lo < THIN_SHARE * height && f.long < SLENDER_SHARE * height
+                    })
                     .map(|_| TALL_PART_MM),
             },
             opts.max_lean_deg.unwrap_or(crate::DEFAULT_MAX_LEAN_DEG),
@@ -1430,11 +1441,15 @@ pub const NARROW_SHARE: f64 = 1.0 / 8.0;
 /// Steepest a leg leans from upright, degrees.
 const LEG_LEAN_DEG: f64 = 30.0;
 
-/// A tall part on a narrow footing also shorter than this share of its
-/// height is slender: it sways every way, so its high supports stand on
-/// columns of their own around it rather than share a few
-/// ([`crate::GridOptions::own_node_above_mm`]).
+/// A tall part whose footing is shorter than this share of its height, and
+/// narrower than [`THIN_SHARE`] of it, is slender: it sways every way, so
+/// its high supports stand on columns of their own around it rather than
+/// share a few ([`crate::GridOptions::own_node_above_mm`]).
 const SLENDER_SHARE: f64 = 0.5;
+
+/// See [`SLENDER_SHARE`]: a quarter of [`NARROW_SHARE`]. A stockier part
+/// stands firmly enough on shared columns.
+const THIN_SHARE: f64 = NARROW_SHARE / 4.0;
 
 /// The line a tall part's feet stand along: its direction, the one across
 /// it, how far the feet reach across (along `across`, from the plate's
