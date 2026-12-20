@@ -11,6 +11,8 @@
 //!   time that lies further from the layer `min_gap_mm` below than
 //!   `overhang_angle_deg` lets the model grow sideways over that height.
 //!   The tip goes on the underside entered by an upward ray there.
+//! * **Ledges** too narrow for that (the underside of raised lettering) get
+//!   tips at the same spacing where those can stand on the plate.
 //! * Candidates are thinned greedily, islands first and then lowest first.
 //!   Every island keeps its own tip; overhang tips stand
 //!   `spacing_mm` apart per plate area, so on a slope they sit further
@@ -923,7 +925,7 @@ fn place(
     // sit further apart along it (up to twice the spacing at 60° from
     // straight down).
     let share = opts.flat_share.map_or(1.0, |s| s.clamp(0.2, 2.0));
-    let large = opts.flat_share.filter(|_| share > 1.0).map(|_| {
+    let large = opts.flat_share.map(|_| {
         let pitch = opts.island_step_mm.max(0.01) * candidate_square(opts) as f64;
         large_flat(&overhangs, opts.spacing_mm, pitch, model.bounds().min)
     });
@@ -931,11 +933,11 @@ fn place(
     let flat_at = |k: usize| {
         opts.flat_share.is_some()
             && overhangs[k].down > BROAD
-            && large.as_ref().is_none_or(|l| l[k])
+            && (share <= 1.0 || large.as_ref().is_none_or(|l| l[k]))
     };
     let spacing_at = |k: usize, c: &Candidate| {
         if flat_at(k) {
-            opts.spacing_mm * share * tilt_spread(c.down)
+            opts.spacing_mm * share * tilt_spread(c.down, large.as_ref().is_some_and(|l| l[k]))
         } else {
             opts.spacing_mm / c.down.max(0.5)
         }
@@ -950,22 +952,79 @@ fn place(
             }
         }
     }
-    // Steadying tips first: the load budget counts what they hold.
+    // Whether a tip has room where it would go, and stands on the plate.
+    let stands = |c: &Candidate, settings: &SupportSettings| {
+        place_tip(
+            *c,
+            None,
+            settings,
+            room,
+            room_bvh,
+            opts.max_lean_deg,
+            opts.plate_mm,
+        )
+        .map(|s| !s.base_on_model)
+    };
+    // Steadying tips first: the load budget counts what they hold, so only
+    // those with room are kept. Around a place without, the next ones have
+    // none either.
     if let Some(st) = &opts.steadying {
         let mut n = 0;
+        // Their own spacing apart, over the whole patch: an island or a rim
+        // held along its middle does not steady its sides. From tips that
+        // hold something up they keep as far as those do from each other.
+        let mut steadying = SpatialHash::new(st.spacing_mm.max(0.1));
+        let mut tried = SpatialHash::new(opts.min_tip_spacing_mm.max(0.1));
         for c in steadying_candidates(model, st, opts) {
-            if !held(&c, &st.settings)
-                && !kept.any_within(c.point, st.spacing_mm)
-                && !edge(&c)
-                && open(&c)
+            if held(&c, &st.settings)
+                || steadying.any_within(c.point, st.spacing_mm)
+                || kept.any_within(c.point, opts.spacing_mm.min(st.spacing_mm))
+                || tried.any_within(c.point, opts.min_tip_spacing_mm)
+                || edge(&c)
+                || !open(&c)
             {
-                kept.insert(c.point);
-                chosen.push((c, Kind::Steadying, 0));
-                n += 1;
+                continue;
             }
+            if stands(&c, &st.settings).is_none() {
+                tried.insert(c.point);
+                continue;
+            }
+            steadying.insert(c.point);
+            kept.insert(c.point);
+            chosen.push((c, Kind::Steadying, 0));
+            n += 1;
         }
         if n > 0 {
             notes.push(format!("{n} ultra-light tips steady steep undersides"));
+        }
+    }
+    // Ledges the layers miss: sideways growth is measured over
+    // `min_gap_mm` of height, so the underside of raised lettering or a
+    // narrow rim never shows as an overhang, however long it runs. Each
+    // gets tips where they can stand on the plate; one that small is not
+    // worth marking the model below for.
+    if opts.support_overhangs && opts.steadying.is_some() {
+        let mut n = 0;
+        let mut tried = SpatialHash::new(opts.min_tip_spacing_mm.max(0.1));
+        for c in ledge_candidates(model, opts) {
+            if held(&c, &opts.settings)
+                || kept.any_within(c.point, opts.spacing_mm / c.down.max(0.5))
+                || tried.any_within(c.point, opts.min_tip_spacing_mm)
+                || edge(&c)
+                || !open(&c)
+            {
+                continue;
+            }
+            if stands(&c, &opts.settings) == Some(true) {
+                kept.insert(c.point);
+                chosen.push((c, Kind::Overhang, 0));
+                n += 1;
+            } else {
+                tried.insert(c.point);
+            }
+        }
+        if n > 0 {
+            notes.push(format!("{n} tips under narrow ledges"));
         }
     }
     if let Some(budget) = &opts.budget {
@@ -1008,15 +1067,15 @@ fn place(
             .collect();
         // Undersides too steep for overhang tips but not for a tip to
         // hold, for pieces their other tips cannot hold.
-        let steep: Vec<Candidate> = steadying_candidates(
+        let steep: Vec<Candidate> = underside_points(
             model,
-            &SteadyingOptions {
-                // Sampled a third of the closest tips may stand apart.
-                spacing_mm: opts.min_tip_spacing_mm.max(0.3),
-                min_area_mm2: 0.0,
-                max_slope_deg: SecondaryOptions::default().max_slope_deg,
-                settings: opts.settings.clone(),
-            },
+            (
+                opts.overhang_angle_deg.clamp(0.0, 90.0),
+                SecondaryOptions::default().max_slope_deg,
+            ),
+            0.0,
+            // Sampled a third of the closest tips may stand apart.
+            opts.min_tip_spacing_mm.max(0.3) / 3.0,
             opts,
         )
         .into_iter()
@@ -1492,24 +1551,22 @@ fn widen_footing(
 
 /// How much further apart than under a flat roof tips stand on an
 /// underside facing `down` (the cosine of its angle from straight down):
-/// 1 when flat, about 1.1 at 15°, 1.2 at 30°, 1.5 at 45° and 2 at 60°,
-/// then as the plate area shrinks. Tips then hold about the same share of
-/// an underside's own area at each angle as a grid-style layout gives.
-fn tilt_spread(down: f64) -> f64 {
-    const AT: [(f64, f64); 5] = [
-        (0.0, 1.0),
-        (15.0, 1.12),
-        (30.0, 1.22),
-        (45.0, 1.54),
-        (60.0, 2.05),
-    ];
+/// 1 when flat, and under a `large` one about 1.3 at 15°, 1.5 at 30°, 1.7
+/// at 45° and 2 at 60°, then as the plate area shrinks: each layer of a
+/// tilted underside is held by the one before it, the more the further it
+/// tilts. A small one, which has only a few tips, keeps them closer (1.1,
+/// 1.2, 1.5 and 2).
+fn tilt_spread(down: f64, large: bool) -> f64 {
+    const DEG: [f64; 5] = [0.0, 15.0, 30.0, 45.0, 60.0];
+    const LARGE: [f64; 5] = [1.0, 1.27, 1.48, 1.7, 2.05];
+    const SMALL: [f64; 5] = [1.0, 1.12, 1.22, 1.54, 2.05];
+    let at = if large { LARGE } else { SMALL };
     let deg = down.clamp(-1.0, 1.0).acos().to_degrees();
     if deg >= 60.0 {
-        return AT[4].1 * 0.5 / down.max(0.25);
+        return at[4] * 0.5 / down.max(0.25);
     }
-    let k = AT.iter().rposition(|p| p.0 <= deg).unwrap_or(0).min(3);
-    let ((a, fa), (b, fb)) = (AT[k], AT[k + 1]);
-    fa + (fb - fa) * (deg - a) / (b - a)
+    let k = DEG.iter().rposition(|&a| a <= deg).unwrap_or(0).min(3);
+    at[k] + (at[k + 1] - at[k]) * (deg - DEG[k]) / (DEG[k + 1] - DEG[k])
 }
 
 /// Undersides facing down at least this much (−normal.z, about 63° from
@@ -2017,6 +2074,29 @@ fn steadying_candidates(
 ) -> Vec<Candidate> {
     let lo = opts.overhang_angle_deg.clamp(0.0, 90.0);
     let hi = st.max_slope_deg.clamp(lo, 90.0);
+    // Sampled finely, or tips end up well past their spacing apart.
+    underside_points(model, (lo, hi), st.min_area_mm2, st.spacing_mm / 10.0, opts)
+}
+
+/// Places under ledges: points over each large enough patch of underside
+/// flatter than the overhang angle (as large as steadied patches, see
+/// [`SteadyingOptions::min_area_mm2`]), lowest first.
+fn ledge_candidates(model: &Mesh, opts: &AutoSupportOptions) -> Vec<Candidate> {
+    let hi = opts.overhang_angle_deg.clamp(0.0, 90.0);
+    let min_area = opts.steadying.as_ref().map_or(0.0, |s| s.min_area_mm2);
+    underside_points(model, (0.0, hi), min_area, opts.spacing_mm / 10.0, opts)
+}
+
+/// Points about `fine` mm apart over each patch of underside of at least
+/// `min_area` mm² whose slope is in `lo..hi` degrees from horizontal,
+/// lowest first.
+fn underside_points(
+    model: &Mesh,
+    (lo, hi): (f64, f64),
+    min_area: f64,
+    fine: f64,
+    opts: &AutoSupportOptions,
+) -> Vec<Candidate> {
     let tris: Vec<u32> = (0..model.triangles.len() as u32)
         .filter(|&t| {
             let n = crate::layers::normal_of(model, t);
@@ -2030,11 +2110,11 @@ fn steadying_candidates(
         let [a, b, c] = model.triangle(t as usize);
         area[p] += (b - a).cross(c - a).length() / 2.0;
     }
-    let fine = (st.spacing_mm / 3.0).max(0.1);
+    let fine = fine.max(0.1);
     let mut out: Vec<Candidate> = tris
         .iter()
         .zip(&patch)
-        .filter(|(_, p)| area[**p] >= st.min_area_mm2)
+        .filter(|(_, p)| area[**p] >= min_area)
         .flat_map(|(&t, _)| {
             let [p0, p1, p2] = model.triangle(t as usize);
             let normal = crate::layers::normal_of(model, t);
@@ -2405,6 +2485,110 @@ mod tests {
             ..SteadyingOptions::default()
         });
         assert_eq!(run(&m, &opts).supports.len(), 1);
+    }
+
+    /// A tall wedge, its side 75° steep, held along its low edge: the side
+    /// is steadied over its whole height, tips the steadying spacing
+    /// apart, an island's tip close by or not.
+    #[test]
+    fn steadying_tips_keep_their_spacing_from_each_other() {
+        let mut m = cuboid(Vec3::new(0.0, -10.0, 0.0), Vec3::new(60.0, 10.0, 2.0));
+        m.transform(&Mat4::rotation(Vec3::Y, -75f64.to_radians()));
+        let b = m.bounds();
+        m.transform(&Mat4::translation(Vec3::new(0.0, 0.0, 10.0 - b.min.z)));
+        let opts = AutoSupportOptions {
+            budget: None,
+            steadying: Some(SteadyingOptions::default()),
+            ..by_area(SupportPreset::Medium)
+        };
+        let tips = |opts: &AutoSupportOptions| -> Vec<Vec3> {
+            run(&m, opts)
+                .supports
+                .iter()
+                .filter(|s| s.settings.as_ref() == Some(&steadying_settings()))
+                .map(|s| Vec3::new(s.tip[0], s.tip[1], s.tip[2]))
+                .collect()
+        };
+        let free = tips(&opts);
+        let closest = |t: &[Vec3]| {
+            let mut d = f64::INFINITY;
+            for (i, a) in t.iter().enumerate() {
+                for b in &t[..i] {
+                    d = d.min((*a - *b).length());
+                }
+            }
+            d
+        };
+        assert!(closest(&free) >= 7.9 - 1e-6, "{free:?}");
+        // 1200 mm² of side: at least one tip for every 100 mm².
+        assert!(free.len() >= 12, "{}", free.len());
+        // Tips already holding the side every 8 mm up its middle take none
+        // of these away from its edges.
+        let held = AutoSupportOptions {
+            held_tips: free
+                .iter()
+                .map(|t| [t.x, t.y, t.z])
+                .filter(|t| t[1].abs() < 3.0)
+                .collect(),
+            ..opts.clone()
+        };
+        let beside = tips(&held);
+        assert!(beside.len() >= free.len() / 2, "{beside:?}");
+        assert!(beside.iter().all(|t| {
+            held.held_tips
+                .iter()
+                .all(|&[x, y, z]| (*t - Vec3::new(x, y, z)).length() >= held.spacing_mm - 1e-6)
+        }));
+    }
+
+    /// A sign standing upright with a bar raised 0.6 mm off its face: the
+    /// bar's underside is too narrow for the layers to show as an overhang,
+    /// and gets tips along it all the same, standing on the plate. One
+    /// over a wide shelf, where they would mark the model, gets none.
+    #[test]
+    fn narrow_ledges_get_tips_that_stand_on_the_plate() {
+        let sign = |shelf: bool| {
+            let mut m = cuboid(Vec3::new(-20.0, 0.0, 0.0), Vec3::new(20.0, 5.0, 40.0));
+            m.append(&cuboid(
+                Vec3::new(-15.0, -0.6, 30.0),
+                Vec3::new(15.0, 0.1, 33.0),
+            ));
+            if shelf {
+                m.append(&cuboid(
+                    Vec3::new(-60.0, -60.0, 0.0),
+                    Vec3::new(60.0, 0.1, 3.0),
+                ));
+            }
+            m
+        };
+        let opts = AutoSupportOptions::for_preset(SupportPreset::Medium);
+        let under = |r: &AutoSupportResult| {
+            r.supports
+                .iter()
+                .filter(|s| s.parent_tip_id.is_none() && (s.tip[2] - 30.0).abs() < 0.01)
+                .count()
+        };
+        // 30 mm of ledge at 3 mm.
+        let r = run(&sign(false), &opts);
+        assert!((8..=11).contains(&under(&r)), "{:?}", r.notes);
+        assert!(r.supports.iter().all(|s| !s.mini), "{:?}", r.notes);
+        let r = run(&sign(true), &opts);
+        assert_eq!(under(&r), 0, "{:?}", r.notes);
+    }
+
+    /// Tips stand further apart the more an underside tilts, and more so
+    /// under a large one.
+    #[test]
+    fn tips_spread_out_as_undersides_tilt() {
+        let at = |deg: f64, large: bool| tilt_spread(deg.to_radians().cos(), large);
+        for large in [false, true] {
+            assert!((at(0.0, large) - 1.0).abs() < 1e-9);
+            for d in 1..=60 {
+                assert!(at(f64::from(d), large) >= at(f64::from(d - 1), large));
+            }
+        }
+        assert!((at(30.0, true) - 1.48).abs() < 1e-9 && (at(30.0, false) - 1.22).abs() < 1e-9);
+        assert!((at(60.0, true) - at(60.0, false)).abs() < 1e-9);
     }
 
     #[test]

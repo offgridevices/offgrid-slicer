@@ -28,8 +28,10 @@ use crate::place::{place_tip, tip_settings};
 use crate::quality::{Overload, QualityOptions, bending_share, measure_overloads};
 use crate::{BuildOptions, SupportPreset};
 
-/// Rounds of adding tips and checking again.
-const ROUNDS: usize = 4;
+/// Rounds of adding tips and checking again, at most: each round holds a
+/// part where it is pulled hardest, and one part joined from many (links
+/// of a chain, say) may need tips at several places.
+const ROUNDS: usize = 12;
 
 /// Most places tried for one part in one round.
 const TRIES: usize = 96;
