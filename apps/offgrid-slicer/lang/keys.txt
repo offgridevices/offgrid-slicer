@@ -2653,6 +2653,7 @@ waiting…
 {} could not be opened. Its autosave from {} can be.
 {} could not be opened: {}
 {} days ago
+{} does not fit the printer tilted as it is, and was left so: change its rotation, scale it or cut it
 {} drain hole(s) do not open the hollow inside, so they drain nothing: {}. The model's Each drain hole list says why
 {} drain hole(s) open onto the plate, which closes them: {}. Raise the model on supports, or move them to a side
 {} file(s) written, {} failed

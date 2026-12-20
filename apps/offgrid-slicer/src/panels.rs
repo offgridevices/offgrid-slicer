@@ -578,9 +578,12 @@ pub fn has_supports(app: &App, id: u64) -> bool {
 
 /// Tilt the visible models without supports that fit the printer no
 /// other way, as little as makes them fit with room for supports under
-/// them (turning flat on the plate is left to arranging). Returns the
-/// names of the models tilted. No undo step of its own.
-fn tilt_to_fit(app: &mut App) -> Vec<String> {
+/// them (turning flat on the plate is left to arranging). One somebody
+/// tilted already (in the Object panel, with the rotate tool, by an agent,
+/// or by orienting it) keeps exactly that tilt. Returns the names of the
+/// models tilted, and the ids of those that fit only with another tilt
+/// than the one they were given. No undo step of its own.
+fn tilt_to_fit(app: &mut App) -> (Vec<String>, Vec<u64>) {
     let room = fit_room(app, app.orient.lift_mm);
     // Arranging puts a model as big as the plate right up to its edge
     // (see `arrange_live`): one that fits there, some way round, stays
@@ -597,7 +600,7 @@ fn tilt_to_fit(app: &mut App) -> Vec<String> {
         .filter(|o| o.kind == ObjectKind::Model && o.visible && app.placements.contains_key(&o.id))
         .map(|o| o.id)
         .collect();
-    let mut tilted = Vec::new();
+    let (mut tilted, mut kept) = (Vec::new(), Vec::new());
     for id in ids {
         if has_supports(app, id) {
             continue;
@@ -620,6 +623,11 @@ fn tilt_to_fit(app: &mut App) -> Vec<String> {
         if outline.turn_to_fit(&now, plate).is_some() {
             continue;
         }
+        // Up is no longer the model's own up: a tilt that was chosen.
+        if now.0[2][2] < 1.0 - 1e-9 {
+            kept.push(id);
+            continue;
+        }
         // Tilted, it keeps the margin when it can.
         let Some(r) = outline
             .fitting_rotation(&now, room)
@@ -632,13 +640,13 @@ fn tilt_to_fit(app: &mut App) -> Vec<String> {
         app.placements.insert(id, p);
         app.apply_placement(id);
     }
-    tilted
+    (tilted, kept)
 }
 
 /// Arrange the live plate, sending what does not fit to new plates, and
 /// say what happened. Models without supports too big for the printer as
-/// they stand are first tilted to fit, when they can be. No undo step of
-/// its own.
+/// they stand are first tilted to fit, when they can be and nobody has
+/// tilted them already. No undo step of its own.
 pub fn arrange_and_report(app: &mut App) {
     arrange_and_say(app);
 }
@@ -650,7 +658,7 @@ fn arrange_and_say(app: &mut App) {
         .iter()
         .filter(|o| o.kind == ObjectKind::Model && o.visible)
         .count();
-    let tilted = tilt_to_fit(app);
+    let (tilted, kept) = tilt_to_fit(app);
     let tilt_note = (!tilted.is_empty()).then(|| {
         crate::i18n::trf(
             "Tilted {} to fit the printer: add supports before printing (Prepare everything does both)",
@@ -680,7 +688,15 @@ fn arrange_and_say(app: &mut App) {
     };
     let added = o.added;
     let moved = unplaced.len() - o.too_big - o.left;
-    let too_big = o.too_big + too_tall;
+    // Too big only the way somebody tilted them: said on their own.
+    let outside = crate::edit::outside_plate(app);
+    let kept: Vec<String> = kept
+        .iter()
+        .filter(|id| outside.contains(id))
+        .filter_map(|id| app.scene.object(*id))
+        .map(|o| o.name.clone())
+        .collect();
+    let too_big = (o.too_big + too_tall).saturating_sub(kept.len());
     let mut text = crate::i18n::tr("Arranged").to_string();
     match added {
         0 => {}
@@ -705,10 +721,17 @@ fn arrange_and_say(app: &mut App) {
             &[&o.left, &crate::plates::MAX_OVERFLOW_PLATES],
         ));
     }
-    let warn = too_big > 0 || o.left > 0 || tilt_note.is_some();
+    let warn = too_big > 0 || o.left > 0 || tilt_note.is_some() || !kept.is_empty();
     if let Some(n) = tilt_note {
         text.push_str(". ");
         text.push_str(&n);
+    }
+    if !kept.is_empty() {
+        text.push_str(". ");
+        text.push_str(&crate::i18n::trf(
+            "{} does not fit the printer tilted as it is, and was left so: change its rotation, scale it or cut it",
+            &[&kept.join(", ")],
+        ));
     }
     app.message = Some((text, warn));
 }

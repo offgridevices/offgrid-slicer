@@ -458,6 +458,49 @@ fn supports_at_the_front_edge_are_trimmed_or_refused() {
     assert_eq!(state["supports_trimmed"]["count"], 1, "{state}");
 }
 
+/// Arranging keeps the tilt a model was given: one that fits the printer
+/// only with another tilt is left exactly as it was turned, the answer says
+/// so, and it is not sliced. One that fits as it was tilted only moves.
+/// (A model nobody tilted may be: see
+/// `arrange_tilts_a_model_that_only_fits_tilted`.)
+#[test]
+fn arrange_keeps_the_tilt_a_model_was_given() {
+    let mut h = Harness::new();
+    // Over 235 mm long on a 219 x 123 mm plate, however it is turned on
+    // it, tilted this way; flat it fits.
+    let id = h.add_block([200.0, 40.0, 150.0]);
+    let asked = [3.8, -37.1, 3.8];
+    h.agent_ok("set_model_placement", json!({"id": id, "rotation": asked}));
+    let r = h.agent_ok("press_key", json!({"keys": "a"}));
+    assert_eq!(h.app.placements[&id].rot, asked, "{r}");
+    let m = r["message"].as_str().unwrap_or_default();
+    assert!(
+        m.contains("block does not fit the printer tilted as it is"),
+        "{r}"
+    );
+    assert!(!m.contains("too big for the printer"), "{r}");
+    assert_eq!(r["error"], true, "{r}");
+    to_export(&mut h);
+    assert!(h.app.sliced.is_none());
+    let state = h.agent_ok("get_state", json!({}));
+    assert_eq!(state["outside"]["too_big"], json!([id]), "{state}");
+
+    // Put back as it was opened, it fits.
+    h.click("1  Prepare");
+    h.agent_ok("set_model_placement", json!({"id": id, "reset": true}));
+    h.agent_ok("press_key", json!({"keys": "a"}));
+    assert!(crate::edit::outside_plate(&h.app).is_empty(), "{}", msg(&h));
+
+    // One that fits as it was tilted keeps the tilt too.
+    let mut h = Harness::new();
+    let id = h.add_block([60.0, 40.0, 30.0]);
+    h.agent_ok("set_model_placement", json!({"id": id, "rotation": asked}));
+    h.agent_ok("press_key", json!({"keys": "a"}));
+    let rot = h.app.placements[&id].rot;
+    assert_eq!(rot[..2], asked[..2], "{rot:?}");
+    assert!(!msg(&h).contains("does not fit"), "{}", msg(&h));
+}
+
 /// A model taller than the printer is not sliced by the Export step, as
 /// by P, and the agent's export refuses it with the reason (SLICING-1).
 #[test]
