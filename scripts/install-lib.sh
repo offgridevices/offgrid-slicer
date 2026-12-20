@@ -55,3 +55,23 @@ open_clean() {
     PATH=/usr/bin:/bin:/usr/sbin:/sbin \
     "${OFFGRID_SLICER_OPEN:-/usr/bin/open}" "$@"
 }
+
+# download URL FILE: fetch URL over https into FILE, trying up to twice more
+# (after 1 and 2 seconds) when the failure may pass: the name not found, too
+# slow, or a server busy or down for now. These are what curl's own --retry
+# tries again; it is not used, as with it the curl of macOS 27.3 ends as if
+# all went well when every try failed.
+download() {
+  for pause in 1 2 ""; do
+    http=$(/usr/bin/curl --proto '=https' --tlsv1.2 -fSL -w '%{http_code}' -o "$2" "$1")
+    ended=$?
+    [ "$ended" = 0 ] && return 0
+    case "$ended $http" in
+      "5 "* | "6 "* | "28 "*) ;;
+      "22 408" | "22 429" | "22 500" | "22 502" | "22 503" | "22 504" | "22 522" | "22 524") ;;
+      *) break ;;
+    esac
+    [ -n "$pause" ] && sleep "$pause"
+  done
+  return "$ended"
+}
