@@ -5,8 +5,11 @@
 //! several tips; braced to the pillars of the nodes around it
 //! ([`crate::brace_supports`]), the columns stand as a lattice. A support
 //! that cannot reach its node's pillar (too low for a foot, or the model
-//! in the way) stands where it fell, as does a node's whole group when no
-//! support of it can stand on the node.
+//! in the way) takes the nearest free node, and stands where it fell only
+//! when none has room for it; so does a node's whole group when no support
+//! of it can stand on the node. Round a slender tall part the high
+//! supports take a free node each rather than branch
+//! ([`GridOptions::own_node_above_mm`]).
 //!
 //! The grid is fixed to the model ([`GridOptions::origin`]), so the same
 //! model gets the same columns wherever it stands on the plate.
@@ -66,6 +69,11 @@ pub struct GridOptions {
     /// One node, in the supports' frame, mm: the middle of the model's
     /// footprint, so the grid moves with the model.
     pub origin: [f64; 2],
+    /// Supports whose tip joins are higher than this stand on a free node
+    /// of their own near their foot, when there is one, instead of
+    /// branching off a pillar: a tall part on a narrow footing then stands
+    /// among columns on every side, braced to each other.
+    pub own_node_above_mm: Option<f64>,
 }
 
 impl GridOptions {
@@ -106,7 +114,10 @@ pub struct GridReport {
 /// with room (on a `plate_mm` plate when given), stands on it; the others
 /// branch off that pillar — or, failing that, the nearest other pillar
 /// within `parenting`'s reach — where their foot clears the model (with
-/// `parenting`'s drops and clearance, at 45° or flatter, to 20°). Minis, supports on the model, branches and
+/// `parenting`'s drops and clearance, at 45° or flatter, to 20°) — or,
+/// with no such pillar, stand on the nearest free node that has room; those
+/// above [`GridOptions::own_node_above_mm`] try the free nodes first.
+/// Minis, supports on the model, branches and
 /// braces are left as they are; supports need unique, non-empty ids (ones
 /// without are left too). Deterministic: nodes in order, a node's
 /// supports tallest first.
@@ -180,6 +191,15 @@ pub fn stand_on_grid(
         d
     };
     let height = |i: usize| axes[i].as_ref().map_or(f64::NEG_INFINITY, |a| a.tip_join.z);
+    // A support standing at a node, if it reaches it and has room there.
+    let stand_at = |s: &ParametricSupport, fit: &PlateFit, (x, y): (f64, f64)| {
+        let off = (fit.join.x - x).hypot(fit.join.y - y);
+        if off > fit.drop() * lean + 1e-9 || !fit.clear(bvh, x, y) {
+            return None;
+        }
+        let stood = fit.stand(s, x, y);
+        support_fits(&stood, bvh, plate_mm).then_some(stood)
+    };
     // Each node's pillar: its tallest support that can stand on it.
     let mut pillars: BTreeMap<(i64, i64), (usize, SupportAxis)> = BTreeMap::new();
     let mut rest: Vec<usize> = Vec::new();
@@ -190,14 +210,9 @@ pub fn stand_on_grid(
             let Some(fit) = PlateFit::of(&supports[m], plate_mm) else {
                 return false;
             };
-            let off = (fit.join.x - x).hypot(fit.join.y - y);
-            if off > fit.drop() * lean + 1e-9 || !fit.clear(bvh, x, y) {
+            let Some(stood) = stand_at(&supports[m], &fit, (x, y)) else {
                 return false;
-            }
-            let stood = fit.stand(&supports[m], x, y);
-            if !support_fits(&stood, bvh, plate_mm) {
-                return false;
-            }
+            };
             supports[m] = stood;
             true
         });
@@ -217,9 +232,13 @@ pub fn stand_on_grid(
     // other pillar within reach.
     let reach = parenting.max_horizontal_mm.max(0.0);
     let rings = (reach / grid.pitch_mm.max(0.1)).ceil() as i64 + 1;
-    for c in rest {
+    // Turns `c` into a branch of a pillar; false when none can take it.
+    let branch_off = |supports: &mut [ParametricSupport],
+                      pillars: &BTreeMap<(i64, i64), (usize, SupportAxis)>,
+                      c: usize|
+     -> bool {
         let Some(axis) = &axes[c] else {
-            continue;
+            return false;
         };
         let join = axis.tip_join;
         let own = grid.node_of(supports[c].base[0], supports[c].base[1]);
@@ -294,8 +313,7 @@ pub fn stand_on_grid(
             }
         }
         let Some((p, at)) = found else {
-            report.alone += 1;
-            continue;
+            return false;
         };
         let parent = supports[p].clone();
         let s = &supports[c];
@@ -313,7 +331,61 @@ pub fn stand_on_grid(
         b.auto = s.auto;
         b.need = s.need;
         supports[c] = b;
-        report.branches += 1;
+        true
+    };
+    // Stands `c` on the free node nearest its foot that has room for it.
+    let stand_free = |supports: &mut [ParametricSupport],
+                      pillars: &mut BTreeMap<(i64, i64), (usize, SupportAxis)>,
+                      c: usize|
+     -> bool {
+        let foot = supports[c].base;
+        let own = grid.node_of(foot[0], foot[1]);
+        let mut free: Vec<(f64, (i64, i64))> = (-rings..=rings)
+            .flat_map(|di| (-rings..=rings).map(move |dj| (own.0 + di, own.1 + dj)))
+            .filter(|key| !pillars.contains_key(key))
+            .map(|key| {
+                let (x, y) = grid.at(key);
+                ((x - foot[0]).hypot(y - foot[1]), key)
+            })
+            .filter(|&(d, _)| d <= reach)
+            .collect();
+        free.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        let Some((key, stood)) = PlateFit::of(&supports[c], plate_mm).and_then(|fit| {
+            free.iter()
+                .find_map(|&(_, key)| Some((key, stand_at(&supports[c], &fit, grid.at(key))?)))
+        }) else {
+            return false;
+        };
+        let Some(axis) = SupportBuilder::new(std::slice::from_ref(&stood), options).axis(0) else {
+            return false;
+        };
+        supports[c] = stood;
+        pillars.insert(key, (c, axis));
+        true
+    };
+    // Tallest first: those get the nodes of their own nearest them.
+    rest.sort_by(|&a, &b| height(b).total_cmp(&height(a)).then(a.cmp(&b)));
+    let mut alone: Vec<usize> = Vec::new();
+    for c in rest {
+        if grid.own_node_above_mm.is_some_and(|h| height(c) > h)
+            && stand_free(supports, &mut pillars, c)
+        {
+            report.pillars += 1;
+        } else if branch_off(supports, &pillars, c) {
+            report.branches += 1;
+        } else {
+            alone.push(c);
+        }
+    }
+    // One no pillar can carry stands on a free node near its foot, where
+    // it is braced to the columns round it like any other, rather than
+    // between nodes on its own.
+    for c in alone {
+        if stand_free(supports, &mut pillars, c) {
+            report.pillars += 1;
+        } else {
+            report.alone += 1;
+        }
     }
     report
 }
@@ -419,6 +491,7 @@ mod tests {
             let grid = GridOptions {
                 pitch_mm: 5.0,
                 origin: [dx + 6.0, 3.0],
+                own_node_above_mm: None,
             };
             let r = stand_on_grid(
                 &mut supports,
@@ -449,6 +522,49 @@ mod tests {
             assert!((a.base[0] + 37.3 - b.base[0]).abs() < 1e-9);
             assert_eq!(a.parent_base_id, b.parent_base_id);
         }
+    }
+
+    /// Two tips over the same node: the second branches off the first's
+    /// pillar, or stands on the free node next to it when it is higher
+    /// than supports with a node of their own. One too low to branch takes
+    /// a free node either way.
+    #[test]
+    fn supports_take_free_nodes() {
+        let m = cuboid(Vec3::new(-10.0, -10.0, 40.0), Vec3::new(10.0, 10.0, 42.0));
+        let bvh = Bvh::build(&m);
+        let place = |z: f64, own: Option<f64>| {
+            let s = SupportPreset::Medium.settings();
+            let mut supports: Vec<ParametricSupport> =
+                [([0.0, 0.0, 40.0], "a"), ([1.8, 0.5, z], "b")]
+                    .into_iter()
+                    .map(|(tip, id)| {
+                        let mut s = support_at(tip, [0.0, 0.0, -1.0], None, s.clone(), &m, &bvh);
+                        s.base = [tip[0], tip[1], 0.0];
+                        s.id = id.into();
+                        s
+                    })
+                    .collect();
+            let r = stand_on_grid(
+                &mut supports,
+                &bvh,
+                &BuildOptions::default(),
+                &GridOptions {
+                    pitch_mm: 5.0,
+                    origin: [0.0, 0.0],
+                    own_node_above_mm: own,
+                },
+                35.0,
+                None,
+                &ParentingOptions::default(),
+            );
+            (r.pillars, r.branches, r.alone, supports[1].base)
+        };
+        let (pillars, branches, alone, _) = place(40.0, None);
+        assert_eq!((pillars, branches, alone), (1, 1, 0));
+        let (pillars, branches, alone, base) = place(40.0, Some(30.0));
+        assert_eq!((pillars, branches, alone, base), (2, 0, 0, [5.0, 0.0, 0.0]));
+        let (pillars, branches, alone, _) = place(40.0, Some(50.0));
+        assert_eq!((pillars, branches, alone), (1, 1, 0));
     }
 
     /// A tip high under a roof, a block below it in the way: leaning
@@ -482,6 +598,7 @@ mod tests {
             &GridOptions {
                 pitch_mm: 5.0,
                 origin: [0.0, 0.0],
+                own_node_above_mm: None,
             },
             35.0,
             None,

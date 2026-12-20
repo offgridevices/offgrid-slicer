@@ -239,7 +239,7 @@ pub fn brace_supports(
         let x_alt = i.rem_euclid(2) == 0;
         let y_alt = j.rem_euclid(2) == 0;
         link(main((i + 1, j)), x_alt);
-        link(main((i, j + 1)), x_alt);
+        link(main((i, j + 1)), y_alt);
         let diag = match opts.diagonals {
             BraceDiagonals::None => false,
             BraceDiagonals::Single => x_alt == y_alt,
@@ -324,6 +324,57 @@ mod tests {
         );
         assert!(brace_heights(0.5, &BracingOptions::default()).is_empty());
         assert_eq!(brace_heights(7.0, &BracingOptions::default()).len(), 1);
+    }
+
+    /// Braces from either side meet a column at the same heights, in a row
+    /// along X or along Y.
+    #[test]
+    fn braces_meet_in_hubs_along_both_axes() {
+        let m = cuboid(Vec3::new(-12.0, -12.0, 30.0), Vec3::new(12.0, 12.0, 32.0));
+        let bvh = Bvh::build(&m);
+        for dir in [[5.0, 0.0], [0.0, 5.0]] {
+            let supports: Vec<ParametricSupport> = [-1.0, 0.0, 1.0]
+                .into_iter()
+                .enumerate()
+                .map(|(k, t)| {
+                    let mut s = support_at(
+                        [dir[0] * t, dir[1] * t, 30.0],
+                        [0.0, 0.0, -1.0],
+                        None,
+                        SupportPreset::Medium.settings(),
+                        &m,
+                        &bvh,
+                    );
+                    s.id = format!("s{k}");
+                    s
+                })
+                .collect();
+            let braces = brace_supports(
+                &supports,
+                &bvh,
+                &BuildOptions::default(),
+                &BracingOptions::default(),
+            );
+            // Where the braces to each side reach the middle column.
+            let at = |side: &str| -> Vec<i64> {
+                let mut z: Vec<i64> = braces
+                    .iter()
+                    .filter_map(|b| {
+                        let (t, f) = (b.parent_tip_id.as_deref()?, b.parent_base_id.as_deref()?);
+                        match (t, f) {
+                            ("s1", o) if o == side => Some(b.tip[2]),
+                            (o, "s1") if o == side => Some(b.base[2]),
+                            _ => None,
+                        }
+                    })
+                    .map(|z| (z * 100.0).round() as i64)
+                    .collect();
+                z.sort_unstable();
+                z
+            };
+            assert!(at("s0").len() >= 5);
+            assert_eq!(at("s0"), at("s2"), "{dir:?}");
+        }
     }
 
     #[test]

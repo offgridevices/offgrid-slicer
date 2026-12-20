@@ -1294,6 +1294,13 @@ fn place(
             fallback: opts.settings.clone(),
             ..BuildOptions::default()
         };
+        // Under their tips: some already lean out around the part.
+        let under: Vec<(f64, f64)> = result
+            .supports
+            .iter()
+            .filter(|s| !s.base_on_model && !s.mini)
+            .map(|s| (s.tip[0], s.tip[1]))
+            .collect();
         let r = crate::grid::stand_on_grid(
             &mut result.supports,
             room_bvh,
@@ -1301,6 +1308,9 @@ fn place(
             &crate::GridOptions {
                 pitch_mm: pitch,
                 origin,
+                own_node_above_mm: narrow_footing(&under, model)
+                    .filter(|f| f.long < SLENDER_SHARE * model.bounds().max.z)
+                    .map(|_| TALL_PART_MM),
             },
             opts.max_lean_deg.unwrap_or(crate::DEFAULT_MAX_LEAN_DEG),
             opts.plate_mm,
@@ -1420,6 +1430,75 @@ pub const NARROW_SHARE: f64 = 1.0 / 8.0;
 /// Steepest a leg leans from upright, degrees.
 const LEG_LEAN_DEG: f64 = 30.0;
 
+/// A tall part on a narrow footing also shorter than this share of its
+/// height is slender: it sways every way, so its high supports stand on
+/// columns of their own around it rather than share a few
+/// ([`crate::GridOptions::own_node_above_mm`]).
+const SLENDER_SHARE: f64 = 0.5;
+
+/// The line a tall part's feet stand along: its direction, the one across
+/// it, how far the feet reach across (along `across`, from the plate's
+/// centre) and how long the line is, mm.
+struct Footing {
+    along: (f64, f64),
+    across: (f64, f64),
+    lo: f64,
+    hi: f64,
+    long: f64,
+}
+
+/// The footing of supports standing at `feet`, when the part they hold is
+/// tall ([`TALL_PART_MM`]) and the feet stand in a band narrower than
+/// [`NARROW_SHARE`] of its height; `None` for a short part or a broad
+/// spread of supports.
+fn narrow_footing(feet: &[(f64, f64)], model: &Mesh) -> Option<Footing> {
+    let height = model.bounds().max.z;
+    if model.triangles.is_empty() || height < TALL_PART_MM || feet.is_empty() {
+        return None;
+    }
+    // The line the feet stand along: their main axis.
+    let n = feet.len() as f64;
+    let (mx, my) = feet
+        .iter()
+        .fold((0.0, 0.0), |a, f| (a.0 + f.0 / n, a.1 + f.1 / n));
+    let (mut sxx, mut sxy, mut syy) = (0.0, 0.0, 0.0);
+    for &(x, y) in feet {
+        sxx += (x - mx) * (x - mx);
+        sxy += (x - mx) * (y - my);
+        syy += (y - my) * (y - my);
+    }
+    let along = if sxx + syy < 1e-9 {
+        // One spot: across the model's narrower side.
+        let b = model.bounds();
+        if b.max.x - b.min.x >= b.max.y - b.min.y {
+            (1.0, 0.0)
+        } else {
+            (0.0, 1.0)
+        }
+    } else {
+        let t = 0.5 * (2.0 * sxy).atan2(sxx - syy);
+        (t.cos(), t.sin())
+    };
+    let across = (-along.1, along.0);
+    let on = |f: (f64, f64), d: (f64, f64)| f.0 * d.0 + f.1 * d.1;
+    let reach = |d: (f64, f64)| {
+        feet.iter()
+            .map(|&f| on(f, d))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |a, x| {
+                (a.0.min(x), a.1.max(x))
+            })
+    };
+    let (lo, hi) = reach(across);
+    let ends = reach(along);
+    (hi - lo < NARROW_SHARE * height).then_some(Footing {
+        along,
+        across,
+        lo,
+        hi,
+        long: ends.1 - ends.0,
+    })
+}
+
 /// Legs for a tall part standing on a narrow line of supports: its
 /// columns, braced to each other along the line, stand stiff along it
 /// but can rock across it as the film peels each layer off. The columns
@@ -1449,43 +1528,21 @@ fn widen_footing(
     if columns.is_empty() {
         return 0;
     }
-    // The line the feet stand along: their main axis.
     let feet: Vec<(f64, f64)> = columns
         .iter()
         .map(|&i| (result.supports[i].base[0], result.supports[i].base[1]))
         .collect();
-    let n = feet.len() as f64;
-    let (mx, my) = feet
-        .iter()
-        .fold((0.0, 0.0), |a, f| (a.0 + f.0 / n, a.1 + f.1 / n));
-    let (mut sxx, mut sxy, mut syy) = (0.0, 0.0, 0.0);
-    for &(x, y) in &feet {
-        sxx += (x - mx) * (x - mx);
-        sxy += (x - mx) * (y - my);
-        syy += (y - my) * (y - my);
-    }
-    let along = if sxx + syy < 1e-9 {
-        // One spot: across the model's narrower side.
-        let b = model.bounds();
-        if b.max.x - b.min.x >= b.max.y - b.min.y {
-            (1.0, 0.0)
-        } else {
-            (0.0, 1.0)
-        }
-    } else {
-        let t = 0.5 * (2.0 * sxy).atan2(sxx - syy);
-        (t.cos(), t.sin())
-    };
-    let across = (-along.1, along.0);
-    let on = |f: (f64, f64), d: (f64, f64)| (f.0 - mx) * d.0 + (f.1 - my) * d.1;
-    let (lo, hi) = feet
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |a, &f| {
-            (a.0.min(on(f, across)), a.1.max(on(f, across)))
-        });
-    if hi - lo >= NARROW_SHARE * height {
+    let Some(Footing {
+        along,
+        across,
+        lo,
+        hi,
+        ..
+    }) = narrow_footing(&feet, model)
+    else {
         return 0;
-    }
+    };
+    let on = |f: (f64, f64), d: (f64, f64)| f.0 * d.0 + f.1 * d.1;
     let mid = (lo + hi) / 2.0;
     let reach = NARROW_SHARE * height / 2.0;
     // Both ends of the line, and its middle when it is long.
@@ -2947,6 +3004,40 @@ mod tests {
             assert!(lean <= LEG_LEAN_DEG.to_radians().tan() + 0.05, "{lean}");
         }
         assert!(legs.iter().any(|l| l.base[1] > 0.0) && legs.iter().any(|l| l.base[1] < 0.0));
+    }
+
+    /// A slender part held up high stands among columns of its own, one
+    /// for nearly every tip, braced together all round it; one as long as
+    /// it is tall shares its columns.
+    #[test]
+    fn a_slender_tall_part_gets_a_column_for_each_high_tip() {
+        let post = |long: f64| {
+            // A post with a plate across its top.
+            let mut m = cuboid(Vec3::new(-1.5, -1.5, 5.0), Vec3::new(1.5, 1.5, 81.0));
+            m.append(&cuboid(
+                Vec3::new(-2.0, -long / 2.0, 80.0),
+                Vec3::new(2.0, long / 2.0, 83.0),
+            ));
+            m
+        };
+        let counts = |long: f64| {
+            let r = supported(&post(long));
+            let high = |s: &&ParametricSupport| s.tip[2] > TALL_PART_MM;
+            let own = |s: &&ParametricSupport| s.parent_tip_id.is_none();
+            let tips = r.supports.iter().filter(high).filter(own).count();
+            let columns = r
+                .supports
+                .iter()
+                .filter(high)
+                .filter(own)
+                .filter(|s| !s.base_on_model)
+                .count();
+            (tips, columns)
+        };
+        let (tips, columns) = counts(16.0);
+        assert!(columns * 3 >= tips * 2, "{columns} of {tips}");
+        let (tips, columns) = counts(80.0);
+        assert!(columns * 3 < tips * 2, "{columns} of {tips}");
     }
 
     /// A block standing on a broad spread of supports, and a short thin
