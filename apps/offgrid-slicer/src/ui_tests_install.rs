@@ -97,6 +97,28 @@ fn a_failed_install_leaves_the_clipboard_alone() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// A download that could not be made is a failure (so the install says the
+/// Mac may be offline), with curl's words for the log and no file left.
+#[test]
+fn a_download_that_fails_is_a_failure() {
+    let dir = folder("download");
+    let file = dir.join("file");
+    // Nothing answers on this computer's port 1.
+    let out = Command::new("/bin/sh")
+        .args(["-uc", ". \"$1\" && download \"$2\" \"$3\"", "sh"])
+        .arg(root().join("scripts/install-lib.sh"))
+        .arg("https://127.0.0.1:1/file")
+        .arg(&file)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(7), "{said}");
+    assert!(said.contains("curl: (7)"), "{said}");
+    assert!(!file.exists());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// Run `program_running` from scripts/install-lib.sh.
 fn program_running(exe: &Path) -> bool {
     Command::new("/bin/sh")

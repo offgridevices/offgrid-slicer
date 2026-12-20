@@ -262,12 +262,28 @@ fn curl() -> Command {
 }
 
 /// The body at `url`, read with the system's curl: https only (plain http
-/// only from this computer, for tests), at most 20 seconds.
+/// only from this computer, for tests), at most 20 seconds. A failure that
+/// may pass ([`may_pass`]) is tried once more, a second later. (Not with
+/// curl's own `--retry`: with it, the curl of macOS 27.3 ends as if all
+/// went well when every try failed.)
 #[cfg(any(target_os = "macos", windows))]
 fn fetch(url: &str) -> Result<String, String> {
+    let mut got = fetch_once(url)?;
+    if matches!(&got, Err((code, stderr)) if may_pass(*code, stderr)) {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        got = fetch_once(url)?;
+    }
+    got.map_err(|(code, stderr)| curl_failure(code, &stderr))
+}
+
+/// What curl gave for `url`: the body, or its exit code and what it said
+/// (the outer error: curl could not be run).
+#[cfg(any(target_os = "macos", windows))]
+#[allow(clippy::type_complexity)]
+fn fetch_once(url: &str) -> Result<Result<String, (Option<i32>, String)>, String> {
     let local = url.starts_with("http://127.0.0.1:");
     let mut c = curl();
-    c.args(["-fsSL", "--max-time", "20", "--retry", "1"]);
+    c.args(["-fsSL", "--max-time", "20"]);
     if !local {
         c.args(["--proto", "=https", "--proto-redir", "=https", "--tlsv1.2"]);
     }
@@ -276,12 +292,35 @@ fn fetch(url: &str) -> Result<String, String> {
         .stdin(Stdio::null())
         .output()
         .map_err(|e| crate::i18n::trf("could not run curl: {}", &[&e]))?;
-    if out.status.success() {
+    Ok(if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        Err(curl_failure(out.status.code(), &stderr))
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        Err((out.status.code(), stderr))
+    })
+}
+
+/// Whether a failed `curl` is worth another try: the ones its own
+/// `--retry` tries again. The name not found, too slow, or a server busy
+/// or down for now; not a page that is not there (404).
+#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
+fn may_pass(code: Option<i32>, stderr: &str) -> bool {
+    match code {
+        Some(5 | 6 | 28) => true,
+        Some(22) => matches!(
+            http_status(stderr),
+            Some("408" | "429" | "500" | "502" | "503" | "504" | "522" | "524")
+        ),
+        _ => false,
     }
+}
+
+/// The HTTP status a failed `curl` names ("… returned error: 404").
+#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
+fn http_status(stderr: &str) -> Option<&str> {
+    stderr
+        .rsplit(|c: char| !c.is_ascii_digit())
+        .find(|w| w.len() == 3)
 }
 
 /// What a failed `curl` means, in plain words.
@@ -294,10 +333,7 @@ fn curl_failure(code: Option<i32>, stderr: &str) -> String {
         }
         // An HTTP error: the address answered, but without the list.
         Some(22) => {
-            let status = stderr
-                .rsplit(|c: char| !c.is_ascii_digit())
-                .find(|w| w.len() == 3)
-                .unwrap_or("?");
+            let status = http_status(stderr).unwrap_or("?");
             crate::i18n::trf("GitHub has no newest version to give (HTTP {})", &[&status])
         }
         // Certificate or TLS trouble.
@@ -1196,6 +1232,51 @@ mod tests {
         assert!(matches!(check_online(&gone), Online::Unknown(_)));
         // Anything but https is refused, except from this computer.
         assert!(fetch("http://example.com/latest.json").is_err());
+    }
+
+    /// A server busy for now is asked once more, a page that is not there
+    /// is not, and a request that failed every time is an error.
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
+    fn only_failures_that_may_pass_are_tried_again() {
+        use std::io::{Read, Write};
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        // Answers with each status in turn, then goes on with the last;
+        // counts what it was asked.
+        let server = |statuses: &'static [u16]| {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+            let port = listener.local_addr().unwrap().port();
+            let asked = Arc::new(AtomicUsize::new(0));
+            let count = asked.clone();
+            std::thread::spawn(move || {
+                for mut s in listener.incoming().flatten() {
+                    let n = count.fetch_add(1, Ordering::SeqCst);
+                    let status = statuses[n.min(statuses.len() - 1)];
+                    let _ = s.read(&mut [0u8; 4096]);
+                    let _ = write!(
+                        s,
+                        "HTTP/1.1 {status} X\r\nContent-Length: 4\r\nConnection: close\r\n\r\nlist"
+                    );
+                }
+            });
+            (format!("http://127.0.0.1:{port}/x"), asked)
+        };
+        for (statuses, ok, asks) in [
+            (&[200][..], true, 1),
+            (&[503, 200], true, 2),
+            (&[503], false, 2),
+            (&[404], false, 1),
+        ] {
+            let (url, asked) = server(statuses);
+            let got = fetch(&url);
+            assert_eq!(got.is_ok(), ok, "{statuses:?}: {got:?}");
+            assert_eq!(asked.load(Ordering::SeqCst), asks, "{statuses:?}");
+        }
+        assert!(may_pass(Some(6), "curl: (6) Could not resolve host"));
+        assert!(may_pass(Some(28), "curl: (28) Operation timed out"));
+        assert!(!may_pass(Some(7), "curl: (7) Failed to connect"));
+        assert!(!may_pass(Some(60), "curl: (60) SSL certificate problem"));
     }
 
     /// A pretend installed app in a folder of its own, with `installer` as

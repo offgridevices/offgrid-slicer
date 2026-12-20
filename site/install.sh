@@ -139,15 +139,32 @@ json_field() {
   printf '%s\n' "$1" | sed -n "s/.*\"$2\": *\"\\{0,1\\}\\([^\",}]*\\)\"\\{0,1\\}.*/\\1/p" | head -1
 }
 
-# fetch URL FILE [progress]: download over HTTPS, retrying a few times.
+# fetch URL FILE [progress]: download over HTTPS, trying up to three times
+# more when the failure may pass: the name not found, too slow, or a server
+# busy or down for now (what curl's own --retry tries again; not used, as
+# with it the curl of macOS 27.3 ends as if all went well when every try
+# failed).
 fetch() {
   if [ "${3:-}" = progress ] && [ -t 2 ]; then
     show="--progress-bar"
   else
     show="-sS"
   fi
-  curl --proto "$PROTO" --proto-redir "$PROTO" --tlsv1.2 -fL $show --retry 3 --retry-delay 2 \
-    --connect-timeout 20 -o "$2" "$1"
+  more=3
+  while :; do
+    http=$(curl --proto "$PROTO" --proto-redir "$PROTO" --tlsv1.2 -fL $show \
+      --connect-timeout 20 -w '%{http_code}' -o "$2" "$1")
+    ended=$?
+    [ "$ended" = 0 ] && return 0
+    case "$ended $http" in
+      "5 "* | "6 "* | "28 "*) ;;
+      "22 408" | "22 429" | "22 500" | "22 502" | "22 503" | "22 504" | "22 522" | "22 524") ;;
+      *) return "$ended" ;;
+    esac
+    [ "$more" -gt 0 ] || return "$ended"
+    more=$((more - 1))
+    sleep 2
+  done
 }
 
 # plist_value APP KEY: a value from an app's Info.plist, empty if none.
