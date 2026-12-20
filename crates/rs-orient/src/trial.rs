@@ -23,7 +23,8 @@ use crate::model::Preset;
 pub const QUICK_STEP_MM: f64 = 0.2;
 
 /// Candidates tried again at the placement's own step (with the
-/// orientation as given, when it is not among them).
+/// orientation as given, and the cheapest without a suction cup, when
+/// those are not among them).
 pub const FINAL_TRIALS: usize = 3;
 
 /// How much smaller a peel pull or a trial cost must be than the

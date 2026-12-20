@@ -474,7 +474,8 @@ impl Orienter {
         // The orientation as given (if it fits) gets a final trial too.
         let as_given = |e: &Evaluation| e.down.dot(original.down) >= same;
         let given = distinct.iter().find(|e| as_given(e)).copied();
-        let total = tried + FINAL_TRIALS.min(tried) + usize::from(given.is_some());
+        // At most: one more for a way up without a suction cup.
+        let total = tried + FINAL_TRIALS.min(tried) + 1 + usize::from(given.is_some());
         let done = AtomicUsize::new(0);
         let tick = || {
             let n = done.fetch_add(1, Ordering::Relaxed) + 1;
@@ -514,7 +515,14 @@ impl Orienter {
             Ok(tried)
         };
         let mut quick = round(distinct, QUICK_STEP_MM, false)?;
+        // The cheapest without a suction cup is tried again too: ways up
+        // with one can need fewer supports and fill the last round.
+        let no_cup = |e: &Evaluation| e.trial.is_some_and(|t| t.cups == 0);
+        let dry = quick.iter().find(|e| no_cup(e)).copied();
         quick.truncate(FINAL_TRIALS);
+        if let Some(d) = dry.filter(|_| !quick.iter().any(no_cup)) {
+            quick.push(d);
+        }
         if let Some(g) = given.filter(|_| !quick.iter().any(as_given)) {
             quick.push(g);
         }

@@ -157,6 +157,21 @@ fn trial_supports_avoid_suction_cups() {
     assert_eq!(t.cups, 0, "{t:?}");
 }
 
+/// A round cup tilted with its opening up needs fewer supports than one
+/// standing on its rim, but traps suction: however many such ways up cost
+/// less, the cheapest without a suction cup is in the last round too.
+#[test]
+fn a_way_up_without_a_suction_cup_reaches_the_last_round() {
+    let (_, cup) = rs_supports::samples::all()
+        .into_iter()
+        .find(|(name, _)| *name == "cup")
+        .unwrap();
+    let r = run(&cup, &searched());
+    let t = r.best.trial.expect("trial supports");
+    assert_eq!(t.cups, 0, "{t:?}");
+    assert_eq!(t.safety.expect("its check").problems, 0, "{t:?}");
+}
+
 /// Balanced, a test shape is turned from the way it was loaded only when
 /// trial supports hold it measurably better (fewer problems, or as many
 /// and a tenth less peel pull), or hold it as well and cost a tenth less,
@@ -169,11 +184,11 @@ fn turns_only_when_measurably_better() {
         // The way up chosen today, pinned so a faster search must pick
         // the same.
         let pinned = match name {
-            "figure" => [-1.0, 0.0, 0.0],
+            "figure" => [0.0, 1.0, 0.0],
             "tower" => [-0.5747, -0.5831, 0.5742],
             "cup" => [0.0, 0.0, 1.0],
             "plate" => [-1.0, 0.0, 0.0],
-            "bracket" => [-0.5842, -0.5735, 0.5743],
+            "bracket" => [-1.0, 0.0, 0.0],
             other => panic!("no pinned way up for {other}"),
         };
         let d = r.best.down;
