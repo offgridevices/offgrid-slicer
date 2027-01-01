@@ -2161,6 +2161,7 @@ waiting…	ожидание…
 {} could not be opened. Its autosave from {} can be.	Не удалось открыть {}. Его автосохранение ({}) открыть можно.
 {} could not be opened: {}	не удалось открыть {}: {}
 {} days ago	{} дн. назад
+{} does not fit the printer tilted as it is, and was left so: change its rotation, scale it or cut it	{} не помещается в принтер с таким наклоном и оставлен как есть: измените поворот, уменьшите или разрежьте
 {} drain hole(s) do not open the hollow inside, so they drain nothing: {}. The model's Each drain hole list says why	Дренажных отверстий, не открывающих внутреннюю полость и ничего не сливающих: {}: {}. Почему — сказано в списке «Каждое сливное отверстие» модели
 {} drain hole(s) open onto the plate, which closes them: {}. Raise the model on supports, or move them to a side	Дренажные отверстия ({}) выходят на платформу, которая их закрывает: {}. Поднимите модель на поддержки или перенесите их на бок
 {} file(s) written, {} failed	Записано файлов: {}, с ошибкой: {}
