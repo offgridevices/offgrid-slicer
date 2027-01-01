@@ -5,6 +5,7 @@ use rs_mesh::{Bvh, Mesh, Vec3};
 use rs_scene::{ParametricSupport, SupportSettings};
 
 use crate::SupportAxis;
+use crate::edge::keep_join_on_plate;
 use crate::layers::{Candidate, normal_of};
 use crate::preset::{SupportPreset, support_at, tip_join};
 
@@ -32,6 +33,22 @@ pub(crate) fn blend_down(n: Vec3, angle: f64) -> Vec3 {
     (n + (-Vec3::Z - n) * ((100.0 - angle) / 100.0)).normalized()
 }
 
+/// A support for a tip at `c` ([`place_tip_freely`]), its contact cone
+/// kept from leaning out past the edge of a `plate_mm` plate
+/// ([`keep_join_on_plate`]).
+pub(crate) fn place_tip(
+    c: Candidate,
+    object_id: Option<String>,
+    settings: &SupportSettings,
+    model: &Mesh,
+    bvh: &Bvh,
+    max_lean_deg: Option<f64>,
+    plate_mm: Option<[f64; 2]>,
+) -> Option<ParametricSupport> {
+    place_tip_freely(c, object_id, settings, model, bvh, max_lean_deg, plate_mm)
+        .map(|s| keep_join_on_plate(s, model, bvh, max_lean_deg, plate_mm))
+}
+
 /// A support for a tip at `c`: its contact cone along the surface normal
 /// if that is clear of the model, else straight down, else down tipped 30°
 /// in eight directions (on the model below, with its foot straight down
@@ -41,7 +58,7 @@ pub(crate) fn blend_down(n: Vec3, angle: f64) -> Vec3 {
 /// to the plate instead when it can ([`route_to_plate`]), its base kept on
 /// a `plate_mm` plate when given. One standing on the plate whose shaft or
 /// base disc would run into the model leans to where it has room.
-pub(crate) fn place_tip(
+pub(crate) fn place_tip_freely(
     c: Candidate,
     object_id: Option<String>,
     settings: &SupportSettings,

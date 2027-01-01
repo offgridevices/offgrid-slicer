@@ -458,6 +458,49 @@ fn supports_at_the_front_edge_are_trimmed_or_refused() {
     assert_eq!(state["supports_trimmed"]["count"], 1, "{state}");
 }
 
+/// Arranging keeps the tilt a model was given: one that fits the printer
+/// only with another tilt is left exactly as it was turned, the answer says
+/// so, and it is not sliced. One that fits as it was tilted only moves.
+/// (A model nobody tilted may be: see
+/// `arrange_tilts_a_model_that_only_fits_tilted`.)
+#[test]
+fn arrange_keeps_the_tilt_a_model_was_given() {
+    let mut h = Harness::new();
+    // Over 235 mm long on a 219 x 123 mm plate, however it is turned on
+    // it, tilted this way; flat it fits.
+    let id = h.add_block([200.0, 40.0, 150.0]);
+    let asked = [3.8, -37.1, 3.8];
+    h.agent_ok("set_model_placement", json!({"id": id, "rotation": asked}));
+    let r = h.agent_ok("press_key", json!({"keys": "a"}));
+    assert_eq!(h.app.placements[&id].rot, asked, "{r}");
+    let m = r["message"].as_str().unwrap_or_default();
+    assert!(
+        m.contains("block does not fit the printer tilted as it is"),
+        "{r}"
+    );
+    assert!(!m.contains("too big for the printer"), "{r}");
+    assert_eq!(r["error"], true, "{r}");
+    to_export(&mut h);
+    assert!(h.app.sliced.is_none());
+    let state = h.agent_ok("get_state", json!({}));
+    assert_eq!(state["outside"]["too_big"], json!([id]), "{state}");
+
+    // Put back as it was opened, it fits.
+    h.click("1  Prepare");
+    h.agent_ok("set_model_placement", json!({"id": id, "reset": true}));
+    h.agent_ok("press_key", json!({"keys": "a"}));
+    assert!(crate::edit::outside_plate(&h.app).is_empty(), "{}", msg(&h));
+
+    // One that fits as it was tilted keeps the tilt too.
+    let mut h = Harness::new();
+    let id = h.add_block([60.0, 40.0, 30.0]);
+    h.agent_ok("set_model_placement", json!({"id": id, "rotation": asked}));
+    h.agent_ok("press_key", json!({"keys": "a"}));
+    let rot = h.app.placements[&id].rot;
+    assert_eq!(rot[..2], asked[..2], "{rot:?}");
+    assert!(!msg(&h).contains("does not fit"), "{}", msg(&h));
+}
+
 /// A model taller than the printer is not sliced by the Export step, as
 /// by P, and the agent's export refuses it with the reason (SLICING-1).
 #[test]
@@ -545,4 +588,99 @@ fn export_all_plates_skips_a_plate_reaching_outside() {
     assert!(m.contains(&format!("plate 2: {TOO_BIG}")), "{m}");
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A slab leaning out over the plate's front edge on automatic supports,
+/// its lowest side `z` mm up, braced or not: what
+/// [`supports_leaning_out_at_the_edge_are_kept_on_the_plate`] checks.
+/// Returns the braces among its supports.
+fn slab_at_the_edge(z: f64, braced: bool) -> usize {
+    let mut h = Harness::new();
+    h.app.supports.auto.brace_tall = braced;
+    let id = h.add_block([40.0, 30.0, 4.0]);
+    let hy = h.app.printer.size_y_mm / 2.0;
+    let place = |h: &mut Harness, y: f64| {
+        h.agent_ok(
+            "set_model_placement",
+            json!({"id": id, "rotation": [-37.0, 0.0, 0.0], "position": [0.0, y, z]}),
+        );
+    };
+    place(&mut h, 0.0);
+    let y = -hy + 0.2 - bounds(&h, id).min.y;
+    place(&mut h, y);
+    assert!((bounds(&h, id).min.y - (-hy + 0.2)).abs() < 1e-6);
+    h.click("1  Prepare");
+    h.click("Selected model");
+    h.settle();
+    let out = crate::edit::outside_now(&mut h.app);
+    let state = h.agent_ok("get_state", json!({}));
+    let trimmed = &state["supports_trimmed"];
+    assert!(out.is_empty(), "{z}: {out:?}, trimmed {trimmed}");
+    assert!(trimmed["count"].as_u64().unwrap_or(0) > 0, "{z}: {trimmed}");
+    let by = trimmed["up_to_mm"].as_f64().unwrap_or(0.0);
+    assert!(by > 0.0 && by <= 0.7, "{z}: {trimmed}");
+    h.step(Vec::new());
+    assert!(
+        h.app
+            .plate_warnings
+            .iter()
+            .any(|w| w.contains("at the plate's edge are trimmed by up to")),
+        "{:?}",
+        h.app.plate_warnings
+    );
+    to_export(&mut h);
+    assert!(fresh(&h), "{z}: not sliced: {}", msg(&h));
+    let supports = &h.app.scene.supports;
+    supports
+        .iter()
+        .filter(|s| s.parent_tip_id.is_some() && s.parent_base_id.is_some())
+        .count()
+}
+
+/// Automatic supports under a surface facing out over the plate's edge:
+/// their cones are turned to start their shafts over the plate, so only
+/// the shafts' own thickness stands out, which is trimmed with a warning,
+/// and the plate slices. The same with the braces between tall ones.
+#[test]
+fn supports_leaning_out_at_the_edge_are_kept_on_the_plate() {
+    assert_eq!(slab_at_the_edge(5.0, false), 0, "braced though not asked");
+    assert!(
+        slab_at_the_edge(40.0, true) > 0,
+        "no braces between tall supports"
+    );
+}
+
+/// Orienting never leaves a model at a tilt that does not fit the plate
+/// when it fits some other way up, so Arrange, which keeps a chosen tilt,
+/// never says it does not fit tilted as it is. These blocks fit the plate
+/// lying flat but in no way up within Arrange's margins; two of them too.
+#[test]
+fn orienting_leaves_a_model_that_fits_the_plate_fitting() {
+    for n in [1, 2] {
+        let mut h = Harness::new();
+        let ids: Vec<u64> = (0..n).map(|_| h.add_block([217.0, 121.0, 121.0])).collect();
+        for &id in &ids {
+            h.app.click_select(id, false);
+            crate::panels::start_orient(&mut h.app, &h.ctx.clone(), id);
+            h.settle();
+            println!("{n}: oriented {:?}: {}", h.app.placements[&id].rot, msg(&h));
+        }
+        let r = h.agent_ok("press_key", json!({"keys": "a"}));
+        let m = r["message"].as_str().unwrap_or_default();
+        println!("{n}: {m}");
+        assert!(!m.contains("tilted as it is"), "{n}: {r}");
+        assert!(crate::edit::outside_plate(&h.app).is_empty(), "{n}: {r}");
+    }
+    // The same through Prepare everything (P), which orients each model
+    // this way, then arranges.
+    let mut h = Harness::new();
+    for _ in 0..2 {
+        h.add_block([217.0, 121.0, 121.0]);
+    }
+    h.agent_ok("press_key", json!({"keys": "p"}));
+    h.agent_ok("wait_until_idle", json!({"timeout_s": 600}));
+    let m = msg(&h);
+    println!("P: {m}");
+    assert!(!m.contains("tilted as it is"), "{m}");
+    assert!(crate::edit::outside_plate(&h.app).is_empty(), "{m}");
 }

@@ -2161,6 +2161,7 @@ waiting…	warte…
 {} could not be opened. Its autosave from {} can be.	{} konnte nicht geöffnet werden. Seine automatische Sicherung von {} schon.
 {} could not be opened: {}	{} konnte nicht geöffnet werden: {}
 {} days ago	vor {} Tagen
+{} does not fit the printer tilted as it is, and was left so: change its rotation, scale it or cut it	{} passt so gekippt nicht in den Drucker und blieb so: Drehung ändern, skalieren oder schneiden
 {} drain hole(s) do not open the hollow inside, so they drain nothing: {}. The model's Each drain hole list says why	{} Ablaufloch/-löcher öffnen den Hohlraum nicht und lassen nichts ab: {}. Die Liste „Jedes Ablaufloch“ des Modells sagt, warum
 {} drain hole(s) open onto the plate, which closes them: {}. Raise the model on supports, or move them to a side	{} Ablaufloch/-löcher münden auf die Druckplatte, die sie verschließt: {}. Das Modell auf Stützen anheben oder die Löcher an eine Seite verschieben
 {} file(s) written, {} failed	{} Datei(en) geschrieben, {} fehlgeschlagen
