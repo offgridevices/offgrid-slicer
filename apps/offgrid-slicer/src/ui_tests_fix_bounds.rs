@@ -546,3 +546,63 @@ fn export_all_plates_skips_a_plate_reaching_outside() {
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A slab leaning out over the plate's front edge on automatic supports,
+/// its lowest side `z` mm up, braced or not: what
+/// [`supports_leaning_out_at_the_edge_are_kept_on_the_plate`] checks.
+/// Returns the braces among its supports.
+fn slab_at_the_edge(z: f64, braced: bool) -> usize {
+    let mut h = Harness::new();
+    h.app.supports.auto.brace_tall = braced;
+    let id = h.add_block([40.0, 30.0, 4.0]);
+    let hy = h.app.printer.size_y_mm / 2.0;
+    let place = |h: &mut Harness, y: f64| {
+        h.agent_ok(
+            "set_model_placement",
+            json!({"id": id, "rotation": [-37.0, 0.0, 0.0], "position": [0.0, y, z]}),
+        );
+    };
+    place(&mut h, 0.0);
+    let y = -hy + 0.2 - bounds(&h, id).min.y;
+    place(&mut h, y);
+    assert!((bounds(&h, id).min.y - (-hy + 0.2)).abs() < 1e-6);
+    h.click("1  Prepare");
+    h.click("Selected model");
+    h.settle();
+    let out = crate::edit::outside_now(&mut h.app);
+    let state = h.agent_ok("get_state", json!({}));
+    let trimmed = &state["supports_trimmed"];
+    assert!(out.is_empty(), "{z}: {out:?}, trimmed {trimmed}");
+    assert!(trimmed["count"].as_u64().unwrap_or(0) > 0, "{z}: {trimmed}");
+    let by = trimmed["up_to_mm"].as_f64().unwrap_or(0.0);
+    assert!(by > 0.0 && by <= 0.7, "{z}: {trimmed}");
+    h.step(Vec::new());
+    assert!(
+        h.app
+            .plate_warnings
+            .iter()
+            .any(|w| w.contains("at the plate's edge are trimmed by up to")),
+        "{:?}",
+        h.app.plate_warnings
+    );
+    to_export(&mut h);
+    assert!(fresh(&h), "{z}: not sliced: {}", msg(&h));
+    let supports = &h.app.scene.supports;
+    supports
+        .iter()
+        .filter(|s| s.parent_tip_id.is_some() && s.parent_base_id.is_some())
+        .count()
+}
+
+/// Automatic supports under a surface facing out over the plate's edge:
+/// their cones are turned to start their shafts over the plate, so only
+/// the shafts' own thickness stands out, which is trimmed with a warning,
+/// and the plate slices. The same with the braces between tall ones.
+#[test]
+fn supports_leaning_out_at_the_edge_are_kept_on_the_plate() {
+    assert_eq!(slab_at_the_edge(5.0, false), 0, "braced though not asked");
+    assert!(
+        slab_at_the_edge(40.0, true) > 0,
+        "no braces between tall supports"
+    );
+}

@@ -27,6 +27,7 @@ mod bracing;
 mod branch;
 mod budget;
 mod build;
+mod edge;
 mod edit;
 mod fill;
 mod grid;
