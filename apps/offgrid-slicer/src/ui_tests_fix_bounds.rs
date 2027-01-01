@@ -589,3 +589,38 @@ fn export_all_plates_skips_a_plate_reaching_outside() {
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Orienting never leaves a model at a tilt that does not fit the plate
+/// when it fits some other way up, so Arrange, which keeps a chosen tilt,
+/// never says it does not fit tilted as it is. These blocks fit the plate
+/// lying flat but in no way up within Arrange's margins; two of them too.
+#[test]
+fn orienting_leaves_a_model_that_fits_the_plate_fitting() {
+    for n in [1, 2] {
+        let mut h = Harness::new();
+        let ids: Vec<u64> = (0..n).map(|_| h.add_block([217.0, 121.0, 121.0])).collect();
+        for &id in &ids {
+            h.app.click_select(id, false);
+            crate::panels::start_orient(&mut h.app, &h.ctx.clone(), id);
+            h.settle();
+            println!("{n}: oriented {:?}: {}", h.app.placements[&id].rot, msg(&h));
+        }
+        let r = h.agent_ok("press_key", json!({"keys": "a"}));
+        let m = r["message"].as_str().unwrap_or_default();
+        println!("{n}: {m}");
+        assert!(!m.contains("tilted as it is"), "{n}: {r}");
+        assert!(crate::edit::outside_plate(&h.app).is_empty(), "{n}: {r}");
+    }
+    // The same through Prepare everything (P), which orients each model
+    // this way, then arranges.
+    let mut h = Harness::new();
+    for _ in 0..2 {
+        h.add_block([217.0, 121.0, 121.0]);
+    }
+    h.agent_ok("press_key", json!({"keys": "p"}));
+    h.agent_ok("wait_until_idle", json!({"timeout_s": 600}));
+    let m = msg(&h);
+    println!("P: {m}");
+    assert!(!m.contains("tilted as it is"), "{m}");
+    assert!(crate::edit::outside_plate(&h.app).is_empty(), "{m}");
+}

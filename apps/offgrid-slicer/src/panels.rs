@@ -444,6 +444,13 @@ pub(crate) fn start_orient(app: &mut App, ctx: &egui::Context, id: u64) {
         0.0
     };
     let room = fit_room(app, lift_mm);
+    // Arranging keeps the tilt orienting chose (see `tilt_to_fit`): one
+    // that fits no margin still fits the plate when anything does.
+    let plate = rs_orient::Room {
+        width: app.printer.size_x_mm,
+        depth: app.printer.size_y_mm,
+        ..room
+    };
     app.work_job = Some(Job::spawn(
         "Finding the best orientation",
         ctx,
@@ -457,15 +464,20 @@ pub(crate) fn start_orient(app: &mut App, ctx: &egui::Context, id: u64) {
                 ..Default::default()
             };
             let progress = |f: f64| ctl.set_progress(f);
-            match rs_orient::auto_orient(
-                &mesh.transformed(&frame),
-                &opts,
-                &progress,
-                ctl.cancel_flag(),
-            ) {
+            let mesh = mesh.transformed(&frame);
+            match rs_orient::auto_orient(&mesh, &opts, &progress, ctl.cancel_flag()) {
                 Ok(r) => WorkResult::Oriented {
                     id,
-                    rot: r.euler_deg,
+                    rot: {
+                        let outline = rs_orient::Outline::of(&mesh);
+                        if outline.turn_to_fit(&r.rotation, plate).is_some() {
+                            r.euler_deg
+                        } else {
+                            outline
+                                .fitting_rotation(&r.rotation, plate)
+                                .map_or(r.euler_deg, |f| rs_orient::rotation::euler_deg(&f))
+                        }
+                    },
                     lift_mm,
                     summary: orient_summary(&r),
                 },
