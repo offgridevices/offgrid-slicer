@@ -952,7 +952,7 @@ fn place(
             }
         }
     }
-    // The support a tip would get where it would go, if it has room.
+    // Whether a tip has room where it would go, and stands on the plate.
     let stands = |c: &Candidate, settings: &SupportSettings| {
         place_tip(
             *c,
@@ -963,6 +963,7 @@ fn place(
             opts.max_lean_deg,
             opts.plate_mm,
         )
+        .map(|s| !s.base_on_model)
     };
     // Steadying tips first: the load budget counts what they hold, so only
     // those with room are kept. Around a place without, the next ones have
@@ -1014,16 +1015,7 @@ fn place(
             {
                 continue;
             }
-            // A tip that fits only leaning has the wall beside the ledge in
-            // its way: it would print into the wall before the ledge.
-            let upright = |n: [f64; 3]| {
-                let n = rs_mesh::Vec3::new(n[0], n[1], n[2]);
-                [c.normal, -rs_mesh::Vec3::Z]
-                    .into_iter()
-                    .any(|d| (n - d).length() < 1e-6)
-            };
-            if stands(&c, &opts.settings).is_some_and(|s| !s.base_on_model && upright(s.tip_normal))
-            {
+            if stands(&c, &opts.settings) == Some(true) {
                 kept.insert(c.point);
                 chosen.push((c, Kind::Overhang, 0));
                 n += 1;
@@ -3026,17 +3018,17 @@ mod tests {
     /// it is tall shares its columns.
     #[test]
     fn a_slender_tall_part_gets_a_column_for_each_high_tip() {
-        let post = |long: f64| {
-            // A post with a plate across its top.
-            let mut m = cuboid(Vec3::new(-1.5, -1.5, 5.0), Vec3::new(1.5, 1.5, 81.0));
+        let post = |long: f64, wide: f64| {
+            // A thin post with a plate across its top.
+            let mut m = cuboid(Vec3::new(-1.0, -1.0, 5.0), Vec3::new(1.0, 1.0, 81.0));
             m.append(&cuboid(
-                Vec3::new(-2.0, -long / 2.0, 80.0),
-                Vec3::new(2.0, long / 2.0, 83.0),
+                Vec3::new(-wide / 2.0, -long / 2.0, 80.0),
+                Vec3::new(wide / 2.0, long / 2.0, 83.0),
             ));
             m
         };
-        let counts = |long: f64| {
-            let r = supported(&post(long));
+        let counts = |long: f64, wide: f64| {
+            let r = supported(&post(long, wide));
             let high = |s: &&ParametricSupport| s.tip[2] > TALL_PART_MM;
             let own = |s: &&ParametricSupport| s.parent_tip_id.is_none();
             let tips = r.supports.iter().filter(high).filter(own).count();
@@ -3049,10 +3041,14 @@ mod tests {
                 .count();
             (tips, columns)
         };
-        let (tips, columns) = counts(16.0);
+        let (tips, columns) = counts(16.0, 2.0);
         assert!(columns * 3 >= tips * 2, "{columns} of {tips}");
-        let (tips, columns) = counts(80.0);
-        assert!(columns * 3 < tips * 2, "{columns} of {tips}");
+        // A long footing, or a stockier part, stands firmly enough on
+        // shared columns.
+        for (long, wide) in [(80.0, 2.0), (16.0, 8.0)] {
+            let (tips, columns) = counts(long, wide);
+            assert!(columns * 3 < tips * 2, "{columns} of {tips}");
+        }
     }
 
     /// A block standing on a broad spread of supports, and a short thin
