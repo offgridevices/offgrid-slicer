@@ -53,10 +53,20 @@ cp assets/licenses/THIRD-PARTY-NOTICES.txt "$app/Contents/Resources/THIRD-PARTY-
 # The app's icon, from the pictures in assets/icon/AppIcon.iconset (one
 # per size, the two smallest drawn simpler so they stay clear), made into
 # an .icns with macOS's own iconutil. Without it the app has the plain icon.
+# The plain 16 and 32 px pictures stay out: iconutil stores those two in an
+# old format that macOS 27 draws shrunk on a grey tile (on screens that
+# are not Retina). Without them macOS scales the others down.
 icon_set="assets/icon/AppIcon.iconset"
 mkdir -p "$app/Contents/Resources"
 make_icon() {
-  /usr/bin/iconutil -c icns "$icon_set" -o "$app/Contents/Resources/AppIcon.icns"
+  icon_tmp=$(mktemp -d) || return 1
+  mkdir "$icon_tmp/AppIcon.iconset" &&
+    cp "$icon_set"/*.png "$icon_tmp/AppIcon.iconset/" &&
+    rm "$icon_tmp/AppIcon.iconset/icon_16x16.png" "$icon_tmp/AppIcon.iconset/icon_32x32.png" &&
+    /usr/bin/iconutil -c icns "$icon_tmp/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
+  icon_made=$?
+  rm -rf "$icon_tmp"
+  return $icon_made
 }
 icon_key=""
 if make_icon; then
