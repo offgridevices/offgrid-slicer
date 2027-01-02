@@ -41,22 +41,51 @@ fn shells(mesh: &Mesh) -> (Vec<u32>, Vec<usize>) {
     (tri_shell, first_tri)
 }
 
-/// Which triangles of `mesh` line a sealed cavity: they belong to a shell
-/// wound inward (negative volume), as the inner wall of a model hollowed
-/// without drain holes is. A cavity opened by a hole joins the outer
-/// shell and is not one.
+/// How much of a shell's area may face one way more than the other before
+/// it counts as open, as a share: a closed shell's faces cancel out; tiny
+/// cracks leave a trace.
+const OPEN_SHARE: f64 = 0.01;
+
+/// Which triangles of `mesh` line a sealed cavity: they belong to a closed
+/// shell wound inward (negative volume) within another shell, as the inner
+/// wall of a model hollowed without drain holes is. A cavity opened by a
+/// hole joins the outer shell and is not one; nor is a loose sheet, such
+/// as an outer face whose edges were never joined to the rest, whichever
+/// way it faces.
 pub fn sealed_cavity_faces(mesh: &Mesh) -> Vec<bool> {
     let (tri_shell, first_tri) = shells(mesh);
+    let mut bounds = vec![Aabb::EMPTY; first_tri.len()];
+    // Volume about a point of the shell's own: an open sheet's would
+    // otherwise depend on where the model stands.
     let mut volume = vec![0.0f64; first_tri.len()];
+    let mut facing = vec![Vec3::ZERO; first_tri.len()];
+    let mut area = vec![0.0f64; first_tri.len()];
     for (f, &s) in tri_shell.iter().enumerate() {
         if s != u32::MAX {
+            let s = s as usize;
             let [a, b, c] = mesh.triangle(f);
-            volume[s as usize] += a.dot(b.cross(c)) / 6.0;
+            for q in [a, b, c] {
+                bounds[s].include(q);
+            }
+            let o = mesh.triangle(first_tri[s])[0];
+            volume[s] += (a - o).dot((b - o).cross(c - o)) / 6.0;
+            let n = (b - a).cross(c - a);
+            facing[s] = facing[s] + n;
+            area[s] += n.length();
         }
     }
+    let within = |a: &Aabb, b: &Aabb| (0..3).all(|k| a.min[k] >= b.min[k] && a.max[k] <= b.max[k]);
+    let sealed: Vec<bool> = (0..first_tri.len())
+        .map(|s| {
+            volume[s] < 0.0
+                && facing[s].length() <= OPEN_SHARE * area[s]
+                && (0..first_tri.len())
+                    .any(|d| d != s && volume[d] > 0.0 && within(&bounds[s], &bounds[d]))
+        })
+        .collect();
     tri_shell
         .iter()
-        .map(|&s| s != u32::MAX && volume[s as usize] < 0.0)
+        .map(|&s| s != u32::MAX && sealed[s as usize])
         .collect()
 }
 
@@ -283,6 +312,35 @@ mod tests {
                 .iter()
                 .all(|p| p.positions.len() == p.triangles.len() * 8 / 12)
         );
+    }
+
+    #[test]
+    fn only_closed_inner_walls_are_sealed_cavities() {
+        let mut m = cuboid(Vec3::ZERO, Vec3::new(10.0, 10.0, 10.0));
+        let wall = inverted(cuboid(Vec3::new(2.0, 2.0, 2.0), Vec3::new(8.0, 8.0, 8.0)));
+        m.append(&wall);
+        let sealed = sealed_cavity_faces(&m);
+        assert!(sealed[..12].iter().all(|&s| !s));
+        assert!(sealed[12..].iter().all(|&s| s));
+        // A loose sheet under the model, its edges joined to nothing, is an
+        // outer face, wherever the model stands.
+        let sheet = |z: f64| {
+            Mesh::new(
+                vec![
+                    [0.0, 0.0, z as f32],
+                    [10.0, 0.0, z as f32],
+                    [0.0, 10.0, z as f32],
+                ],
+                vec![[0, 2, 1]],
+            )
+        };
+        for z in [-5.0, 5.0] {
+            let mut m = cuboid(Vec3::new(0.0, 0.0, z), Vec3::new(10.0, 10.0, z + 10.0));
+            m.append(&sheet(z));
+            assert!(sealed_cavity_faces(&m).iter().all(|&s| !s), "{z}");
+        }
+        // Nor is an inside-out model on its own.
+        assert!(sealed_cavity_faces(&wall).iter().all(|&s| !s));
     }
 
     #[test]
